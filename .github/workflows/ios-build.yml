@@ -1,11 +1,14 @@
 name: build-ios
 
 # 没有 Mac 时用 GitHub 的 macOS 机器出包：
-# 推代码或手动触发 → 云端构建未签名 ipa → 下载后在本机用 Sideloadly 自签装机
+# 推代码或手动触发 → 云端构建未签名 ipa → 结果与日志回写到 ci-artifacts 分支
 on:
   workflow_dispatch:
   push:
     branches: [main, master]
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -39,7 +42,10 @@ jobs:
           node -v
 
       - name: 构建（不签名）
+        shell: bash
         run: |
+          set -o pipefail
+          mkdir -p build/log
           xcodebuild \
             -project ios/QidianMusic.xcodeproj \
             -scheme QidianMusic \
@@ -51,9 +57,10 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            -quiet
+            2>&1 | tee build/log/xcodebuild.log
 
       - name: 打 ipa
+        shell: bash
         run: |
           mkdir -p out/Payload
           cp -R build/QidianMusic.xcarchive/Products/Applications/QidianMusic.app out/Payload/
@@ -67,3 +74,25 @@ jobs:
           path: out/QidianMusic-iOS.ipa
           if-no-files-found: error
           retention-days: 30
+
+      # 把结果写回仓库分支，方便在没有 GitHub 访问的环境里取回日志和 ipa
+      - name: 回写 ci-artifacts
+        if: always()
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          OUT=/tmp/ciout
+          rm -rf "$OUT"; mkdir -p "$OUT"
+          [ -f build/log/xcodebuild.log ] && cp build/log/xcodebuild.log "$OUT/"
+          [ -f out/QidianMusic-iOS.ipa ] && cp out/QidianMusic-iOS.ipa "$OUT/"
+          printf 'result=%s\ncommit=%s\nrun=%s\n' \
+            "${{ job.status }}" "${{ github.sha }}" "${{ github.run_id }}" > "$OUT/status.txt"
+          cd "$OUT"
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "ci: ${{ job.status }} ${{ github.sha }}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:ci-artifacts
