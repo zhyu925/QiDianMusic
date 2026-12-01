@@ -1,0 +1,978 @@
+/* =====================================================================
+   奇点音乐 · 手机模式 UI 层（v1.2.8 视觉改版）
+   ---------------------------------------------------------------------
+   全部规则由 html.m-ui 类驱动（mobile.js 按 APK 设备标记或 ≤640px
+   视口开启），桌面端与平板版完全不加载生效。
+
+   照效果图重做的部分：
+   1. 顶栏只留「搜索胶囊 + 圆形按钮」，汉堡与后退收掉，二级页才浮出返回
+   2. 底栏 5 格：发现 / 榜单 /[抬手播放键] / 广场 / 我的
+   3. 喜欢 / 最近 / 歌单 / 下载库全部收进「我的」聚合页
+   4. 播放页：带绿光晕的黑胶 + 歌词 + 一排操作方块 + 进度条 + 贴底控制条
+   5. 手机端固定深色皮肤（效果图就是深色），桌面端不受影响
+   ===================================================================== */
+
+.m-ui {
+  /* 深色底：与 --text-* 一起覆盖 :root 与 [data-mode]，手机端视觉恒定 */
+  --bg-app: #080e13;
+  --bg-sidebar: #0c141a;
+  --bg-elev: #101a22;
+  --chip-bg: #16222b;
+  --chip-bg-hover: #1c2933;
+  --text-1: #eaf3f8;
+  --text-2: #8ea3b2;
+  --text-3: #5d7180;
+  --line: #1a262f;
+  --accent: #3ed598;
+  --accent-ink: #4fe0a4;
+  --accent-soft: #0e2b23;
+  --radius: 16px;
+  --shadow-md: 0 12px 34px rgba(0, 0, 0, 0.55);
+
+  --tabbar-h: 62px;
+  --player-h: 66px;
+
+  --m-bar: rgba(8, 14, 19, 0.9);
+  --m-card: rgba(255, 255, 255, 0.06);
+  --m-card-2: rgba(255, 255, 255, 0.1);
+  --m-line: rgba(255, 255, 255, 0.08);
+  --m-glow: rgba(62, 213, 152, 0.45);
+  --m-safe: env(safe-area-inset-bottom, 0px);
+}
+
+/* ---------------- 布局骨架 ---------------- */
+.m-ui .app {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr auto var(--tabbar-h);
+  background: #080e13;
+}
+.m-ui .main {
+  grid-column: 1;
+  grid-row: 1;
+  background:
+    radial-gradient(120% 60% at 50% -10%, rgba(28, 92, 88, 0.35), transparent 62%),
+    #080e13;
+}
+.m-ui .playerbar { grid-row: 2; }
+.m-ui .sidebar,
+.m-ui .sidebar-scrim { display: none; }
+
+/* ---------------- 顶栏：搜索胶囊 + 圆形按钮 ---------------- */
+.m-ui .topbar {
+  height: 56px;
+  padding: 6px 14px 0;
+  gap: 10px;
+  background: transparent;
+}
+/* 汉堡与后退默认都不在（效果图左上角是干净的） */
+.m-ui .menu-btn { display: none !important; }
+.m-ui .back-btn { display: none !important; }
+.m-ui.m-has-back .back-btn {
+  display: grid !important;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid var(--m-line);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-1);
+  margin-right: -2px;
+}
+.m-ui .back-btn .ic { width: 19px; height: 19px; }
+
+.m-ui .topbar .brand-chip { display: none; }
+.m-ui .topbar .win-controls { display: none; }
+.m-ui .topbar .search-box {
+  flex: 1;
+  height: 42px;
+  border-radius: 21px;
+  border: 1px solid var(--m-line);
+  background: rgba(255, 255, 255, 0.07);
+  padding: 0 14px;
+  backdrop-filter: blur(12px);
+}
+.m-ui .search-box input { font-size: 13.5px; }
+.m-ui .search-box .ic { width: 18px; height: 18px; color: var(--text-2); }
+
+/* 主题圆钮在手机上收掉（固定深色皮肤，深浅切换留给桌面） */
+.m-ui #btn-settings { display: none !important; }
+.m-ui .topbar-right { margin-left: 0; gap: 0; }
+
+/* ---------------- 底部导航：5 格，中间抬手播放键 ---------------- */
+.m-ui .m-tabbar {
+  grid-row: 3;
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr 88px 1fr 1fr;
+  align-items: center;
+  height: calc(var(--tabbar-h) + var(--m-safe));
+  padding-bottom: var(--m-safe);
+  background: var(--m-bar);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(22px);
+  -webkit-tap-highlight-color: transparent;
+  z-index: 20;
+}
+.m-ui .m-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 100%;
+  color: rgba(228, 240, 247, 0.48);
+  font-size: 10.5px;
+  text-decoration: none;
+  transition: color 0.15s;
+}
+.m-ui .m-tab .ic { width: 23px; height: 23px; stroke-width: 1.6; }
+.m-ui .m-tab.active {
+  color: var(--accent);
+  font-weight: 600;
+}
+.m-ui .m-tab:active { color: var(--text-1); }
+
+/* 中间播放键：抬出栏外，外圈显示播到哪儿了 */
+.m-ui .m-play {
+  position: relative;
+  justify-self: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  transform: translateY(-16px);
+  display: grid;
+  place-items: center;
+  color: #04231a;
+  background: linear-gradient(160deg, #63ecb4, #27b47c);
+  box-shadow: 0 10px 26px rgba(39, 180, 124, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.12) inset;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s ease;
+}
+.m-ui .m-play:active { transform: translateY(-16px) scale(0.94); }
+/* 中间键：不是播放 / 暂停，是「进入播放页」的入口，图标用唱片 */
+.m-ui .m-play .ic {
+  width: 27px;
+  height: 27px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+/* 圆环里放当前歌曲封面；没有歌时退回唱片图标 */
+.m-ui .m-play-art {
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background-size: cover;
+  background-position: center;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16) inset;
+  pointer-events: none;
+}
+.m-ui.m-has-song .m-play .ic { display: none; }
+.m-ui:not(.m-has-song) .m-play-art { display: none; }
+.m-ui .m-play-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  background: conic-gradient(rgba(255, 255, 255, 0.55) var(--p, 0%), rgba(255, 255, 255, 0.06) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  pointer-events: none;
+}
+
+/* 迷你播放条：手机上不再保留（红框那块整条去掉，播放页入口只留底栏中央） */
+.m-ui .playerbar { display: none !important; }
+
+/* ---------------- 内容区 ---------------- */
+.m-ui .content { padding: 6px 16px 64px; }
+.m-ui.m-has-song .content { padding-bottom: 64px; }
+.m-ui .card-grid,
+.m-ui .chart-all { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
+.m-ui .hero { width: 100%; }
+
+/* 页头：效果图那种「小字导语 + 大字标题」 */
+.m-ui .page-head {
+  position: relative;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 10px 0 6px;
+}
+.m-ui .page-title { font-size: 27px; letter-spacing: -0.02em; }
+.m-ui .page-desc { font-size: 12px; padding: 0; }
+.m-ui .page-head .icon-btn {
+  position: absolute;
+  right: 0;
+  top: 4px;
+  margin: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--m-line);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.m-ui .sec-head { margin: 26px 0 0; }
+.m-ui .sec-title { font-size: 21px; letter-spacing: -0.01em; }
+.m-ui .sec-title::before { display: none; }
+.m-ui .chips { padding: 12px 0 14px; gap: 8px; }
+.m-ui .chip {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 17px;
+  font-size: 12.5px;
+  background: var(--m-card);
+  color: var(--text-1);
+  border: 1px solid transparent;
+}
+.m-ui .chip.active {
+  background: rgba(62, 213, 152, 0.16);
+  border-color: rgba(62, 213, 152, 0.5);
+  color: #7ff2c0;
+}
+.m-ui .cover-card .cover { border-radius: 16px; }
+.m-ui .card-name { font-size: 12.5px; margin-top: 8px; }
+.m-ui .play-all-btn {
+  width: 100%;
+  height: 44px;
+  border-radius: 22px;
+  font-size: 14px;
+}
+
+/* 搜索页头：关键词独占一行，分段控件与统计各占一行 */
+.m-ui .search-head {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 8px 0 0;
+}
+.m-ui .search-head .page-title {
+  flex: 1 0 100%;
+  font-size: 25px;
+  margin-bottom: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.m-ui .search-head .search-count {
+  flex: 1 0 100%;
+  margin: 0;
+  padding: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.m-ui .search-tabs { border-radius: 14px; padding: 3px; }
+.m-ui .search-tab { padding: 6px 16px; border-radius: 11px; font-size: 13px; }
+.m-ui .src-chips { padding: 12px 0 12px; gap: 8px; }
+.m-ui .src-chip { height: 32px; padding: 0 12px; border-radius: 16px; }
+
+/* ---------------- 歌曲行：封面缩略 + 扁平细分隔线 ---------------- */
+.m-ui .song-row {
+  gap: 8px;
+  height: auto;
+  min-height: 58px;
+  padding: 7px 2px;
+  border-radius: 0;
+  border: 0;
+  border-bottom: 1px solid var(--m-line);
+  background: transparent;
+}
+.m-ui .song-row:hover { background: transparent; }
+.m-ui .song-row.playing {
+  border-bottom-color: rgba(62, 213, 152, 0.25);
+  background: transparent;
+}
+/* 手机端行内只留最有用的：封面、歌名歌手、喜欢/歌单/下载。
+   序号、时长、音源标让位；只保留「音乐磁场」标，方便认出论坛原唱帖 */
+.m-ui .song-idx { display: none; }
+.m-ui .song-tags { display: none; }
+.m-ui .src-tag { display: none; }
+.m-ui .src-tag.src-hifini {
+  display: inline-flex;
+  flex: none;
+  padding: 1px 5px;
+  font-size: 10px;
+}
+.m-ui .tag-q { display: none; }
+.m-ui .song-cover {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 11px;
+  overflow: hidden;
+  place-items: center;
+  background: var(--chip-bg);
+  color: var(--text-3);
+}
+.m-ui .song-cover img { width: 100%; height: 100%; object-fit: cover; }
+.m-ui .song-name { font-size: 14px; gap: 6px; }
+.m-ui .song-artist { font-size: 11.5px; margin-top: 2px; }
+.m-ui .song-row .song-actions { gap: 0; opacity: 1; }
+.m-ui .song-row .row-btn { width: 30px; height: 30px; border-radius: 8px; }
+.m-ui .song-row .row-btn .ic { width: 16px; height: 16px; }
+/* 多选状态下才把序号位让出来（勾选标记写在这里） */
+.m-ui .song-list.selecting .song-idx {
+  display: block;
+  width: 22px;
+  text-align: center;
+  font-size: 12px;
+}
+
+/* 桌面端不显示这些新加的移动端零件 */
+.song-cover { display: none; }
+
+/* ---------------- 「我的」聚合页 ---------------- */
+.m-ui .me-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 6px -16px 0;
+  padding: 14px 18px 22px;
+  background:
+    radial-gradient(120% 120% at 8% 0%, rgba(46, 150, 130, 0.34), transparent 62%),
+    linear-gradient(180deg, rgba(16, 34, 42, 0.9), rgba(8, 14, 19, 0));
+}
+.m-ui .me-avatar {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+  flex: none;
+}
+.m-ui .me-id { min-width: 0; flex: 1; }
+.m-ui .me-id h1 { font-size: 18px; font-weight: 600; margin: 0; }
+.m-ui .me-id p { font-size: 11.5px; color: var(--text-2); margin: 4px 0 0; }
+.m-ui .me-hero-actions { display: flex; gap: 8px; flex: none; }
+.m-ui .me-round {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--m-line);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-1);
+}
+.m-ui .me-round .ic { width: 18px; height: 18px; }
+
+.m-ui .me-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 4px;
+}
+.m-ui .me-stat {
+  display: grid;
+  grid-template-columns: 40px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 14px 12px;
+  border-radius: 16px;
+  background: var(--m-card);
+  border: 1px solid var(--m-line);
+  text-align: left;
+  color: var(--text-1);
+}
+.m-ui .me-stat:active { background: var(--m-card-2); }
+.m-ui .me-stat-ic {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.08);
+}
+.m-ui .me-stat-ic .ic { width: 19px; height: 19px; }
+.m-ui .me-stat-ic.is-red { background: linear-gradient(150deg, #ff8080, #e35252); color: #fff; }
+.m-ui .me-stat-ic.is-red .ic { fill: currentColor; stroke: none; }
+.m-ui .me-stat-ic.is-blue { background: linear-gradient(150deg, #74a8ff, #4a72e0); color: #fff; }
+.m-ui .me-stat-ic.is-green { background: linear-gradient(150deg, #63ecb4, #27b47c); color: #04231a; }
+.m-ui .me-stat-ic.is-amber { background: linear-gradient(150deg, #ffd479, #e9a93b); color: #402a06; }
+.m-ui .me-stat-t { font-size: 13px; font-weight: 500; }
+.m-ui .me-stat-n {
+  font-size: 11.5px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.m-ui .me-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 26px 0 8px;
+}
+.m-ui .me-sec-head h2 {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.m-ui .me-sec-head h2 em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--text-3);
+  font-weight: 400;
+}
+.m-ui .me-plus {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--m-line);
+  display: grid;
+  place-items: center;
+  color: var(--text-1);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.m-ui .me-pls { display: flex; flex-direction: column; }
+.m-ui .me-pl {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--m-line);
+  text-align: left;
+  color: var(--text-1);
+}
+.m-ui .me-pl:active { background: rgba(255, 255, 255, 0.04); }
+.m-ui .me-pl-cover {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--chip-bg);
+  color: var(--text-3);
+  font-size: 15px;
+}
+.m-ui .me-pl-cover img { width: 100%; height: 100%; object-fit: cover; }
+.m-ui .me-pl-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.m-ui .me-pl-text b {
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.m-ui .me-pl-text em { font-style: normal; font-size: 11px; color: var(--text-2); }
+.m-ui .me-pl .ic { color: var(--text-3); }
+.m-ui .me-empty {
+  padding: 18px 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.m-ui .me-settings {
+  border-radius: 16px;
+  border: 1px solid var(--m-line);
+  background: var(--m-card);
+  overflow: hidden;
+}
+
+/* 歌单库 / 专辑卡片在手机上退回扁平行（封面 56 + 名称 + 数量） */
+.m-ui .card-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.m-ui .cover-card {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 13px;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--m-line);
+}
+.m-ui .cover-card:active { background: rgba(255, 255, 255, 0.04); }
+.m-ui .cover-card .cover,
+.m-ui .cover-card .cover img {
+  grid-row: 1 / span 2;
+  width: 56px;
+  height: 56px;
+  aspect-ratio: 1;
+  border-radius: 14px;
+}
+.m-ui .cover-card .cover { grid-row: 1 / span 2; }
+.m-ui .cover-card .cover-play { display: none; }
+.m-ui .cover-card .cover-badge { display: none; }
+.m-ui .cover-card .card-name {
+  grid-column: 2;
+  align-self: end;
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.m-ui .cover-card .card-sub {
+  grid-column: 2;
+  align-self: start;
+  margin: 3px 0 0;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.m-ui .cover-ph { font-size: 15px; color: var(--text-3); display: grid; place-items: center; }
+.m-ui .me-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--m-line);
+  color: var(--text-1);
+  text-align: left;
+}
+.m-ui .me-row:last-child { border-bottom: 0; }
+.m-ui .me-row:active { background: var(--m-card-2); }
+.m-ui .me-row.is-static { color: var(--text-2); }
+.m-ui .me-row-ic { width: 24px; display: grid; place-items: center; color: var(--text-2); }
+.m-ui .me-row-ic .ic { width: 19px; height: 19px; }
+.m-ui .me-row-t { flex: 1; font-size: 13.5px; }
+.m-ui .me-row-v { font-size: 11.5px; color: var(--text-2); }
+.m-ui .me-row .ic-xs { color: var(--text-3); }
+
+/* ---------------- 播放页（全屏，照效果图） ---------------- */
+/* 手机播放页必须铺满整屏（桌面版给底栏留了 76px，这里收回），
+   结构改成上（顶栏）/ 中（黑胶+歌词，可滚）/ 下（控制条）三段 */
+.m-ui .nowplaying {
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  background: #05090c;
+  color: #f2f8fb;
+}
+/* 背景：封面被压到只剩一层很暗的色晕，副歌歌词才看得清 */
+.m-ui .np-bg {
+  opacity: 0.3;
+  filter: blur(72px) saturate(1.25) brightness(0.45);
+}
+.m-ui .np-backdrop {
+  background:
+    radial-gradient(120% 70% at 50% 6%, rgba(16, 56, 50, 0.5), transparent 60%),
+    radial-gradient(ellipse at 50% 100%, rgba(3, 6, 8, 0.92), rgba(3, 6, 8, 0.55) 60%);
+}
+.m-ui .nowplaying .np-top {
+  flex: none;
+  height: 56px;
+  padding: 8px 16px 0;
+  gap: 10px;
+}
+.m-ui .nowplaying .np-top .win-controls { display: none; }
+.m-ui .nowplaying .np-collapse {
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  border-radius: 50%;
+  color: rgba(255, 255, 255, 0.72) !important;
+}
+.m-ui .nowplaying .np-collapse .ic { width: 22px; height: 22px; }
+.m-ui .np-theme-btn {
+  margin-left: auto;
+  height: 34px;
+  border-radius: 17px;
+  padding: 0 12px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 11.5px;
+}
+.m-ui .np-theme-btn span { display: none; }
+.m-ui .np-theme-btn .ic { width: 18px; height: 18px; }
+
+.m-ui .nowplaying .np-body {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px 7% 4px;
+  overflow-y: auto;}
+.m-ui .np-disc-wrap {
+  position: relative;
+  flex: none;
+  margin: 26px 0 2px;
+}
+.m-ui .nowplaying .np-disc {
+  width: min(62vw, 330px);
+  filter: drop-shadow(0 18px 46px rgba(0, 0, 0, 0.55));
+}
+/* 手机端迷你条只负责展示：进入播放页统一走底栏中间那枚唱片键 */
+.m-ui #pb-current { pointer-events: none; }
+/* 黑胶外圈补一层绿色呼吸光，效果图那一圈荧光 */
+.m-ui .np-disc-wrap::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 118%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(62, 213, 152, 0.3), rgba(62, 213, 152, 0.1) 58%, transparent 72%);
+  filter: blur(12px);
+  pointer-events: none;
+  z-index: 0;
+}
+.m-ui .np-disc { position: relative; z-index: 1; }
+.m-ui .np-disc .disc-rings {
+  box-shadow:
+    0 0 0 1px rgba(120, 255, 198, 0.22) inset,
+    0 0 44px rgba(62, 213, 152, 0.34),
+    0 0 96px rgba(40, 200, 150, 0.22);
+}
+
+.m-ui .np-info {
+  padding: 0;
+  align-self: stretch;
+  text-align: center;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.m-ui .np-title { font-size: 19px; font-weight: 600; }
+.m-ui .nowplaying:not(.m-np-lyric) .np-title { margin-top: 16px; }
+.m-ui .np-artist { font-size: 12.5px; margin-top: 4px; color: rgba(255, 255, 255, 0.55) !important; }
+.m-ui .np-quality-row { justify-content: center; margin-top: 4px; }
+.m-ui .np-quality-chip {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 10.5px;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.72);
+}
+.m-ui .np-lyrics {
+  margin-top: 12px;
+  flex: 1;
+  height: auto;
+  min-height: 12vh;
+  max-height: 42vh;
+  mask-image: linear-gradient(to bottom, transparent, #000 16%, #000 78%, rgba(0, 0, 0, 0.5));
+  text-align: center;
+}
+.m-ui .np-lyrics .lyric-line,
+[data-mode="light"] .m-ui .np-lyrics .lyric-line {
+  font-size: 14.5px;
+  line-height: 1.95;
+  text-align: center;
+  transform-origin: center;
+  color: rgba(255, 255, 255, 0.32);
+}
+.m-ui .np-lyrics .lyric-line.active { color: #fff; font-weight: 600; font-size: 16px; }
+.m-ui .np-lyrics .lyric-line.past { color: rgba(255, 255, 255, 0.22); }
+
+/* 默认只露「正在唱的一句 + 下一句」，整块也变成点开全屏歌词的按钮 */
+.m-ui .np-lyrics.m-l2 {
+  flex: none;
+  min-height: 0;
+  max-height: none;
+  height: auto;
+  padding: 10px 0 2px;
+  overflow: hidden;
+  mask-image: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.m-ui .np-lyrics.m-l2 .lyric-line { display: none; }
+.m-ui .np-lyrics.m-l2 .lyric-line .tr { display: none; }
+.m-ui .np-lyrics.m-l2 .lyric-line.is-cur {
+  display: block;
+  color: #fff;
+  font-weight: 600;
+  font-size: 17px;
+  line-height: 1.55;
+}
+.m-ui .np-lyrics.m-l2 .lyric-line.is-next {
+  display: block;
+  color: rgba(255, 255, 255, 0.42);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+/* 全屏歌词：唱片让位，歌词铺满中段 */
+.m-ui .nowplaying.m-np-lyric .np-disc-wrap { display: none; }
+.m-ui .nowplaying.m-np-lyric .np-quality-row { display: none; }
+.m-ui .nowplaying.m-np-lyric .np-body { padding-top: 4px; }
+.m-ui .nowplaying.m-np-lyric .np-title { font-size: 16px; margin-top: 2px; }
+.m-ui .np-lyrics.m-full {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  margin-top: 8px;
+  padding: 16px 0 8px;
+  overflow: hidden;
+  overflow-x: hidden;
+  mask-image: linear-gradient(to bottom, transparent, #000 7%, #000 92%, transparent);
+  scrollbar-width: none;
+}
+.m-ui #src-chips,
+.m-ui .search-count { display: none !important; }
+
+/* 全屏歌词沿用播放内核自己的滚轮 / 拖拽滚动（内部是 translate，不是原生滚动） */
+.m-ui .np-lyrics.m-full::-webkit-scrollbar { display: none; }
+.m-ui .np-lyrics.m-full .lyric-line,
+[data-mode="light"] .m-ui .np-lyrics.m-full .lyric-line {
+  display: block;
+  color: rgba(255, 255, 255, 0.34);
+  font-size: 15px;
+  line-height: 2.5;
+}
+.m-ui .np-lyrics.m-full .lyric-line.past { color: rgba(255, 255, 255, 0.24); }
+.m-ui .np-lyrics.m-full .lyric-line.active,
+.m-ui .np-lyrics.m-full .lyric-line.is-fullcur {
+  color: #fff;
+  font-size: 18px;
+  font-weight: 600;
+}
+/* 全屏歌词里只在当前句左右挂时间与指针，和设计稿一致 */
+.m-ui .np-lyrics.m-full .lyric-line.active,
+.m-ui .np-lyrics.m-full .lyric-line.is-fullcur {
+  position: relative;
+  padding: 0 54px;
+}
+.m-ui .np-lyrics.m-full .lyric-line.active::before,
+.m-ui .np-lyrics.m-full .lyric-line.is-fullcur::before {
+  content: attr(data-tt);
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.55);
+  font-variant-numeric: tabular-nums;
+}
+.m-ui .np-lyrics.m-full .lyric-line.active::after,
+.m-ui .np-lyrics.m-full .lyric-line.is-fullcur::after {
+  content: "▶";
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 8px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.m-ui .np-lyric-exit {
+  display: none;
+  margin-left: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.75);
+}
+/* 歌词全屏时只留一个左上角的收起箭头：收起的是歌词，不是整个播放页 */
+.m-ui .nowplaying.m-np-lyric #np-collapse { display: none; }
+.m-ui .nowplaying.m-np-lyric .np-lyric-exit { display: grid; }
+.m-ui .np-lyric-exit .ic { width: 18px; height: 18px; }
+.m-ui .nowplaying.m-np-lyric .np-lyric-exit { display: grid; }
+.m-ui .nowplaying.m-np-lyric .np-theme-btn { display: none; }
+
+/* 操作方块：下载 / 歌单 / 音质 / 喜欢 / 队列 */
+.m-ui .m-np-acts {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  margin: 10px 0 0;
+}
+/* 默认播放页：操作方块和进度条压到内容区底部，拉开歌词与图标的距离 */
+.m-ui .nowplaying:not(.m-np-lyric) .m-np-acts { margin-top: auto; }
+.m-ui .m-act {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 10px;
+  -webkit-tap-highlight-color: transparent;
+}
+.m-ui .m-act em { font-style: normal; letter-spacing: 0.02em; }
+.m-ui .m-act-box {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: #eef7fb;
+}
+.m-ui .m-act-box .ic { width: 20px; height: 20px; }
+.m-ui .m-act:active .m-act-box { background: rgba(255, 255, 255, 0.14); }
+.m-ui .m-act.is-on { color: var(--accent); }
+.m-ui .m-act.is-on .m-act-box { color: #63ecb4; border-color: rgba(99, 236, 180, 0.35); }
+/* 音质：图标里塞个档位字 */
+.m-ui .m-act-q { position: relative; }
+.m-ui .m-act-qv {
+  position: absolute;
+  bottom: 5px;
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  color: #7ff2c0;
+}
+
+/* 进度条：左右时间 + 细轨 */
+.m-ui .m-np-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 0;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.m-ui .m-np-cur,
+.m-ui .m-np-dur {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.62);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+  width: 30px;
+  text-align: center;
+}
+.m-ui .m-np-bar {
+  position: relative;
+  height: 22px;
+  flex: 1;
+  cursor: pointer;
+}
+.m-ui .m-np-bar::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 3px;
+  transform: translateY(-50%);
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 2px;
+}
+.m-ui .m-np-fill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 3px;
+  transform: translateY(-50%);
+  width: 0;
+  background: linear-gradient(90deg, #63ecb4, #22b57a);
+  border-radius: 2px;
+}
+.m-ui .m-np-dot {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #eafff5;
+  transform: translate(-50%, -50%) scale(0);
+  transition: transform 0.15s;
+  box-shadow: 0 0 0 3px rgba(62, 213, 152, 0.25);
+}
+.m-ui .m-np-bar:active .m-np-dot { transform: translate(-50%, -50%) scale(1); }
+
+/* 贴底控制条：模式 / 上一首 / 播放 / 下一首 / 队列 */
+.m-ui .m-np-ctrl {
+  position: static;
+  flex: none;
+  height: calc(86px + var(--m-safe));
+  padding: 4px 30px calc(6px + var(--m-safe));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(180deg, rgba(5, 9, 12, 0), rgba(5, 9, 12, 0.55));
+  z-index: 4;
+  -webkit-tap-highlight-color: transparent;
+}
+.m-ui .m-ctrl-btn {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.82);
+  border-radius: 50%;
+}
+.m-ui .m-ctrl-btn .ic { width: 26px; height: 26px; }
+.m-ui .m-ctrl-btn.is-sm { width: 42px; height: 42px; color: rgba(255, 255, 255, 0.5); }
+.m-ui .m-ctrl-btn.is-sm .ic { width: 21px; height: 21px; }
+.m-ui .m-ctrl-btn:active { background: rgba(255, 255, 255, 0.08); }
+.m-ui .m-ctrl-play {
+  width: 68px;
+  height: 68px;
+  color: #fff;
+  background: transparent;
+  box-shadow: none;
+}
+.m-ui .m-ctrl-play .ic { width: 34px; height: 34px; fill: currentColor; stroke: none; }
+.m-ui .m-ctrl-play:active { background: rgba(255, 255, 255, 0.08); }
+
+/* 横屏播放页：黑胶缩一点，控制条仍在底部 */
+@media (orientation: landscape) {
+  .m-ui .nowplaying .np-disc { width: min(46vh, 300px); }
+  .m-ui .m-np-acts { margin-top: 6px; }
+  .m-ui .np-lyrics { height: 22vh; }
+}
+
+/* ---------------- 抽屉（队列 / 主题）：手机上全屏化 ---------------- */
+.m-ui .drawer {
+  width: 100vw;
+  background: #0a1117;
+  border-left: 0;
+}
+.m-ui .drawer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(20, 40, 44, 0.35), rgba(8, 14, 19, 0) 42%);
+  pointer-events: none;
+}
+.m-ui .drawer-head { border-bottom: 1px solid var(--m-line); }
+
+/* ---------------- 上下文菜单 / 输入弹窗 ---------------- */
+.m-ui .ctx-menu button { min-height: 48px; }
+.m-ui .dlg-mask { align-items: flex-end; padding: 0; }
+.m-ui .dlg {
+  max-width: none;
+  width: 100%;
+  border-radius: 20px 20px 0 0;
+  border-bottom: 0;
+  padding: 18px 18px calc(14px + var(--m-safe));
+  animation: dlg-sheet-in 0.2s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+@keyframes dlg-sheet-in {
+  from { transform: translateY(100%); }
+}
+.m-ui .dlg-input { height: 44px; font-size: 15px; }
+.m-ui .dlg-btn { height: 42px; flex: 1; font-size: 14px; }
+.m-ui .dlg-foot { gap: 10px; margin-top: 14px; }
+
+/* ---------------- 目录管理按钮：触屏没有 hover，常显 ---------------- */
+.m-ui .dl-group-more { opacity: 1; width: 28px; height: 28px; }
+
+/* ---------------- 批量条：贴在顶栏下方，玻璃质感 ---------------- */
+.m-ui .batch-bar {
+  border-radius: 16px;
+  background: rgba(16, 26, 34, 0.86);
+  border: 1px solid var(--m-line);
+  backdrop-filter: blur(14px);
+}

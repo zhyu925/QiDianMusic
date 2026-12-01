@@ -1,0 +1,330 @@
+'use strict';
+
+/**
+ * 音乐磁场（HiFiNi）音源
+ * 站点本身是论坛，没有公开 API：登录后搜索页直接给 HTML 列表，
+ * 帖子正文里内嵌一条 APlayer 配置（`url: 'https://…mp3'`），这条就是可试听音源。
+ * 这里只做「搜索 + 试听」，不自动回帖、不碰百度网盘。
+ */
+
+const crypto = require('crypto');
+const { getText, request } = require('../lib/http');
+const store = require('../store');
+
+const UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+const SEARCH_TIMEOUT = 11000;
+const LOGIN_TTL = 30 * 60 * 1000;
+
+const NAMED = { '&nbsp;': ' ', '&amp;': '&', '&quot;': '"', '&#39;': "'", '&lt;': '<', '&gt;': '>' };
+
+function stripTags(s) {
+  return String(s || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;|&amp;|&quot;|&#39;|&lt;|&gt;/g, (m) => NAMED[m] || m)
+    .replace(/&#(\d+);/g, (_, d) => String.fromCharCode(Number(d)))
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** 许茹芸《一直是晴天》[FLAC/MP3-320K] → { name, artist, quality } */
+function parseTitle(raw) {
+  let title = stripTags(raw);
+  let quality = '';
+  const qm = title.match(/\[([^\]]*)\]/);
+  if (qm) {
+    quality = qm[1].toUpperCase();
+    title = (title.slice(0, qm.index) + title.slice(qm.index + qm[0].length)).trim();
+  }
+  const sm = title.match(/《([^》]+)》/);
+  if (sm) {
+    const artist = title.slice(0, sm.index).replace(/^[\s\-—·]+|[\s\-—·]+$/g, '');
+    return { name: sm[1].trim(), artist: artist.trim(), quality };
+  }
+  return { name: title.replace(/^[\s\-—·]+|[\s—·-]+$/g, '').trim(), artist: '', quality };
+}
+
+function isMusicItem(item) {
+  const q = String(item.quality || '').toUpperCase();
+  if (/(FLAC|MP3|320|128|WAV|APE|DSD|AAC|M4A|HIRES|内嵌)/.test(q)) return true;
+  const t = String(item.title || '');
+  return /《[^》]+》/.test(t) && !/^求/.test(t) && !/求歌|找歌/.test(t);
+}
+
+function baseSettings() {
+  const s = store.getState()?.settings || {};
+  return {
+    base: String(s.hifiniUrl || 'https://www.hifini.com.cn').replace(/\/+$/, ''),
+    user: String(s.hifiniUser || '').trim(),
+    pass: String(s.hifiniPass || ''),
+  };
+}
+
+/* --------------------------- 会话 / 站点防护 --------------------------- */
+
+let session = null; // { key, base, cookies:Map, at }
+
+function sessionKey(cfg) {
+  return crypto.createHash('sha1').update(`${cfg.base}|${cfg.user}|${cfg.pass}`).digest('hex');
+}
+
+function cookieHeader() {
+  if (!session) return '';
+  return [...session.cookies.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
+}
+
+function absorbCookies(headers) {
+  let raw = headers['set-cookie'];
+  if (!raw) return;
+  if (!Array.isArray(raw)) raw = String(raw).includes('\n') ? String(raw).split('\n') : [raw];
+  for (const line of raw) {
+    const kv = String(line).split(';')[0];
+    const i = kv.indexOf('=');
+    if (i < 0) continue;
+    const k = kv.slice(0, i).trim();
+    const v = kv.slice(i + 1);
+    if (!k) continue;
+    if (/max-age=0\b/i.test(String(line)) || /deleted/i.test(v)) session.cookies.delete(k);
+    else session.cookies.set(k, v);
+  }
+}
+
+function rc4(text, key) {
+  const s = new Array(256);
+  for (let i = 0; i < 256; i++) s[i] = i;
+  let j = 0;
+  for (let i = 0; i < 256; i++) {
+    j = (j + s[i] + key.charCodeAt(i % key.length)) % 256;
+    const t = s[i];
+    s[i] = s[j];
+    s[j] = t;
+  }
+  let i = 0;
+  j = 0;
+  const out = [];
+  for (const ch of text) {
+    i = (i + 1) % 256;
+    j = (j + s[i]) % 256;
+    const t = s[i];
+    s[i] = s[j];
+    s[j] = t;
+    out.push(ch.charCodeAt(0) ^ s[(s[i] + s[j]) % 256]);
+  }
+  return out;
+}
+
+function guardret(guard) {
+  const key = guard.slice(0, 8);
+  const n = Number(guard.slice(12));
+  const arg = n * 2 + 18 - 2;
+  return Buffer.from(rc4(String(arg), key)).toString('base64');
+}
+
+async function siteGet(cfg, path, opts = {}) {
+  const url = /^https?:/.test(path) ? path : cfg.base + '/' + String(path).replace(/^\/+/, '');
+  const res = await getText(url, {
+    headers: {
+      'User-Agent': UA,
+      Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+      Referer: cfg.base + '/',
+      ...(cookieHeader() ? { Cookie: cookieHeader() } : {}),
+      ...(opts.headers || {}),
+    },
+    timeout: opts.timeout || SEARCH_TIMEOUT,
+  });
+  absorbCookies(res.headers);
+  return res;
+}
+
+async function sitePost(cfg, path, form) {
+  const url = /^https?:/.test(path) ? path : cfg.base + '/' + String(path).replace(/^\/+/, '');
+  const body = new URLSearchParams(form).toString();
+  const res = await getText(url, {
+    method: 'POST',
+    body,
+    headers: {
+      'User-Agent': UA,
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'X-Requested-With': 'XMLHttpRequest',
+      Referer: cfg.base + '/user-login.htm',
+      ...(cookieHeader() ? { Cookie: cookieHeader() } : {}),
+    },
+    timeout: 15000,
+  });
+  absorbCookies(res.headers);
+  return res;
+}
+
+async function login(force = false) {
+  const cfg = baseSettings();
+  if (!cfg.user || !cfg.pass) throw new Error('音乐磁场账号未配置（我的 → 音乐磁场）');
+  const key = sessionKey(cfg);
+  if (!force && session && session.key === key && Date.now() - session.at < LOGIN_TTL) return session;
+
+  session = { key, base: cfg.base, cookies: new Map(), at: 0 };
+  const home = await siteGet(cfg, '/');
+  // 站点偶尔会下发 guard cookie，补上它要求的 guardret 才放行后续请求
+  const guard = session.cookies.get('guard');
+  if (guard && guard.length > 12) {
+    try {
+      session.cookies.set('guardret', guardret(guard));
+      await siteGet(cfg, '/');
+    } catch {
+      /* 防护算法变了也不致命，先继续试 */
+    }
+  }
+  if (!home.text || home.status >= 400) throw new Error(`音乐磁场站点无响应（HTTP ${home.status}）`);
+
+  const pwd = crypto.createHash('md5').update(cfg.pass).digest('hex');
+  const res = await sitePost(cfg, '/user-login.htm', { email: cfg.user, password: pwd });
+  let data = null;
+  try {
+    data = JSON.parse(res.text.trim());
+  } catch {
+    throw new Error('音乐磁场登录返回异常（站点防护可能已变更）');
+  }
+  if (String(data.code) !== '0') throw new Error(data.message || '音乐磁场登录失败');
+  session.at = Date.now();
+  return session;
+}
+
+/* ------------------------------- 搜索 ------------------------------- */
+
+async function search(keyword, limit = 10) {
+  const cfg = baseSettings();
+  await login();
+  let page = await siteGet(cfg, `/?search-${encodeURIComponent(keyword)}-1.htm`);
+  if (page.status === 403 || page.status === 503) throw new Error('音乐磁场拒绝了搜索请求');
+  let html = page.text || '';
+  let blocks = html.match(/<li class="media thread[\s\S]*?<\/li>/g) || [];
+  // 会话过期时站点会悄悄退回登录页，表现为 0 条；重登一次再搜
+  if (!blocks.length && /user-login\.htm/.test(html) && !/退出/.test(html)) {
+    await login(true);
+    page = await siteGet(cfg, `/?search-${encodeURIComponent(keyword)}-1.htm`);
+    html = page.text || '';
+    blocks = html.match(/<li class="media thread[\s\S]*?<\/li>/g) || [];
+  }
+  const items = [];
+  for (const block of blocks) {
+    if (items.length >= limit) break;
+    const tid = (block.match(/data-tid="(\d+)"/) || [])[1];
+    if (!tid) continue;
+    const sub = block.match(
+      /<div class="subject[^"]*">[\s\S]{0,320}?<a[^>]*href="thread-\d+\.htm"[^>]*>([\s\S]*?)<\/a>/
+    );
+    const rawTitle = sub ? stripTags(sub[1]) : '';
+    if (!rawTitle) continue;
+    const { name, artist, quality } = parseTitle(rawTitle);
+    if (!name) continue;
+    const item = { tid, title: rawTitle, name, artist, quality };
+    if (!isMusicItem(item)) continue;
+    items.push({
+      id: String(tid),
+      source: 'hifini',
+      name,
+      artist: artist || '音乐磁场',
+      album: '',
+      duration: 0,
+      cover: '',
+      bitrate: /320/.test(quality) ? 320 : 128,
+      isVip: false,
+      link: `${cfg.base}/thread-${tid}.htm`,
+      extra: { tid: String(tid), quality, forum: '音乐磁场' },
+    });
+  }
+  return items;
+}
+
+/* ------------------------------- 取流 ------------------------------- */
+
+const threadCache = new Map(); // tid → { at, url, type }
+
+function pickAudioUrl(html) {
+  const bodyMatch = html.match(
+    /<div class="message[^"]*"[^>]*isfirst="1"[^>]*>([\s\S]*?)<div class="plugin/
+  );
+  const body = bodyMatch ? bodyMatch[1] : html;
+  const urls = [];
+  for (const m of body.matchAll(/url\s*:\s*['"]([^'"]+)['"]/g)) urls.push(m[1]);
+  for (const m of body.matchAll(/<(?:audio|source)[^>]+src="([^"]+)"/g)) urls.push(m[1]);
+  for (const u of urls) {
+    const url = String(u || '').trim();
+    if (!/^https?:\/\//i.test(url) && !url.startsWith('//')) continue;
+    const abs = url.startsWith('//') ? 'https:' + url : url;
+    if (/\.(png|jpe?g|webp|gif|svg)(\?|$)/i.test(abs)) continue;
+    if (/\.(mp3|m4a|aac|flac|wav|ogg|ape)(\?|$)/i.test(abs) || /music\.163\.com|kuwo\.cn|trackmedia/i.test(abs)) {
+      return abs;
+    }
+  }
+  return '';
+}
+
+function typeOf(url) {
+  const m = String(url).match(/\.(mp3|m4a|aac|flac|wav|ogg|ape)(?:\?|$)/i);
+  if (!m) return 'mp3';
+  return m[1].toLowerCase().replace('m4a', 'm4a');
+}
+
+async function getPlayUrl(song) {
+  const tid = song?.extra?.tid || song?.id;
+  if (!tid) throw new Error('缺少音乐磁场帖子 id');
+  const hit = threadCache.get(String(tid));
+  if (hit && Date.now() - hit.at < 10 * 60 * 1000) {
+    return { url: hit.url, type: hit.type, br: hit.br, size: hit.size };
+  }
+  const cfg = baseSettings();
+  await login();
+  const res = await siteGet(cfg, `/thread-${tid}.htm`, { timeout: 15000 });
+  const url = pickAudioUrl(res.text || '');
+  if (!url) throw new Error(`《${song?.name || '该曲'}》帖子没有内嵌试听音源`);
+  const type = typeOf(url);
+  // 有些帖子挂的是几十秒的试听片段（酷我 lx 短链），直接放出来只会播 12 秒就停。
+  // 量一下体积，明显偏短就判失败，交给聚合层换到别的音源。
+  let size = 0;
+  try {
+    const head = await request(url, {
+      method: 'HEAD',
+      headers: { 'User-Agent': UA, Range: 'bytes=0-' },
+      timeout: 8000,
+    });
+    size = Number(head.headers['content-length']) || 0;
+  } catch {
+    /* 量不到就按正常处理 */
+  }
+  if (size && size < 900000) throw new Error(`《${song?.name || '该曲'}》只有试听片段，已跳过`);
+  const br = type === 'flac' ? 900000 : 128000;
+  threadCache.set(String(tid), { at: Date.now(), url, type, br, size });
+  return { url, type, br, size };
+}
+
+async function getLyric() {
+  return { lrc: '', tlyric: '' };
+}
+
+/** 设置页「测试连接」用：强制重登一次，顺便报站点/账号 */
+async function test() {
+  const cfg = baseSettings();
+  if (!cfg.user || !cfg.pass) throw new Error('请先填写音乐磁场账号和密码');
+  await login(true);
+  return { ok: true, base: cfg.base, user: cfg.user };
+}
+
+function resetSession() {
+  session = null;
+  threadCache.clear();
+}
+
+module.exports = {
+  id: 'hifini',
+  name: '音乐磁场',
+  color: '#3ddc97',
+  search,
+  getPlayUrl,
+  getLyric,
+  test,
+  resetSession,
+};

@@ -1,0 +1,41 @@
+# XcodeGen 工程描述：在 macOS 上执行 `xcodegen generate` 即得到 QidianMusic.xcodeproj
+# 之所以用 XcodeGen 而不是直接提交 .xcodeproj，是因为 pbxproj 是脚本生成的二进制式配置，
+# 手写极易出错；这里用可读的 yml 描述，云端或本地一条命令就能生成工程。
+name: QidianMusic
+options:
+  bundleIdPrefix: com.qidian
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+
+targets:
+  QidianMusic:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      # 源码：排除 web（要作为蓝色文件夹整体拷进 App，保留目录结构）
+      - path: QidianMusic
+        excludes:
+          - "web/**"
+          - "Info.plist"
+      # 前端资源：folder 类型 = Xcode 里的文件夹引用，原样进入 App 包
+      - path: QidianMusic/web
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.qidian.music.ios
+        PRODUCT_NAME: QidianMusic
+        INFOPLIST_FILE: QidianMusic/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        ENABLE_BITCODE: NO
+        # 未签名构建：Sideloadly / AltStore 会在装机时用你的 Apple ID 重新签名
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    scheme:
+      testTargets: []

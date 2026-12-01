@@ -1,0 +1,69 @@
+name: build-ios
+
+# 没有 Mac 时用 GitHub 的 macOS 机器出包：
+# 推代码或手动触发 → 云端构建未签名 ipa → 下载后在本机用 Sideloadly 自签装机
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 安装依赖
+        # 只为了 esbuild / crypto-js，跳过 electron 的下载
+        run: npm install --no-audit --no-fund --ignore-scripts
+
+      - name: 生成前端资源与内核
+        run: node build/ios.js
+
+      - name: 安装 XcodeGen
+        run: brew install xcodegen
+
+      - name: 生成 Xcode 工程
+        run: cd ios && xcodegen generate
+
+      - name: 环境信息
+        run: |
+          xcodebuild -version
+          xcodegen --version
+          node -v
+
+      - name: 构建（不签名）
+        run: |
+          xcodebuild \
+            -project ios/QidianMusic.xcodeproj \
+            -scheme QidianMusic \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/QidianMusic.xcarchive \
+            archive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            -quiet
+
+      - name: 打 ipa
+        run: |
+          mkdir -p out/Payload
+          cp -R build/QidianMusic.xcarchive/Products/Applications/QidianMusic.app out/Payload/
+          cd out && zip -qry QidianMusic-iOS.ipa Payload
+          ls -lh QidianMusic-iOS.ipa
+
+      - name: 上传 ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: QidianMusic-iOS-ipa
+          path: out/QidianMusic-iOS.ipa
+          if-no-files-found: error
+          retention-days: 30

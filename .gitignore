@@ -1,0 +1,21 @@
+# 产物
+dist/
+out/
+build/QidianMusic.xcarchive/
+
+# 依赖（CI 里 npm install 现装）
+node_modules/
+
+# iOS 生成物（由 build/ios.js / xcodegen 生成，不入库）
+ios/QidianMusic/web/
+ios/*.xcodeproj/
+ios/*.xcworkspace/
+
+# 安卓构建产物
+android/.gradle/
+android/app/build/
+android/build/
+
+# 系统
+.DS_Store
+Thumbs.db

@@ -1,0 +1,61 @@
+{
+  "name": "qidian-music",
+  "version": "1.2.22",
+  "description": "奇点音乐 - 多音源桌面音乐播放器",
+  "main": "electron/main.js",
+  "author": "qidian",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "serve": "node server/index.js",
+    "serve:lan": "node server/lan.js",
+    "build": "electron-builder --win --x64",
+    "build:dir": "electron-builder --dir",
+    "build:android": "node build/android.js",
+    "build:apk": "node build/android.js && cd android && gradlew.bat assembleMobileRelease assemblePadRelease",
+    "lx:build": "node build/lx-plugins.js"
+  },
+  "devDependencies": {
+    "crypto-js": "^4.1.1",
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0",
+    "esbuild": "^0.28.2"
+  },
+  "build": {
+    "appId": "com.qidian.music",
+    "productName": "奇点音乐",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**",
+      "server/**",
+      "web/**",
+      "package.json"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "artifactName": "QidianMusic-Setup-${version}.${ext}",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "奇点音乐",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}
+

@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>奇点音乐</title>
+<link rel="icon" href="img/logo.png" />
+<link rel="apple-touch-icon" href="img/logo.png" />
+<link rel="stylesheet" href="css/app.css" />
+<link rel="stylesheet" href="css/touch.css" />
+<link rel="stylesheet" href="css/mobile.css" />
+</head>
+<body>
+<!-- ============ 图标精灵 ============ -->
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2.1 5.4-5.4 2.1 2.1-5.4z"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19V10M10 19V5M16 19v-6M22 19H2"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.4 4 5.6 4 9s-1.4 6.6-4 9c-2.6-2.4-4-5.6-4-9s1.4-6.6 4-9z"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v4"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9.3A3.9 3.9 0 0 1 12 7.6 3.9 3.9 0 0 1 19 10.7C19 15.6 12 20 12 20z"/></symbol>
+  <symbol id="i-heart-fill" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9.3A3.9 3.9 0 0 1 12 7.6 3.9 3.9 0 0 1 19 10.7C19 15.6 12 20 12 20z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 7h10M4 12h10M4 17h6M17 15.5v3.2M17 15.5c0-1 .8-1.7 2.4-2M17 15.5l-2.6.6"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v10M12 14l-4.5-4.5M12 14l4.5-4.5M4.5 19.5h15"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M4.5 7.5l2 1.2M17.5 15.3l2 1.2M4.5 16.5l2-1.2M17.5 8.7l2-1.2"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5l11 6.5-11 6.5z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="7" y="5" width="3.6" height="14" rx="1.4" fill="currentColor" stroke="none"/><rect x="13.4" y="5" width="3.6" height="14" rx="1.4" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 5.5v13L9 12z" fill="currentColor" stroke="none"/><rect x="5" y="5.5" width="2.2" height="13" rx="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 5.5v13L15 12z" fill="currentColor" stroke="none"/><rect x="16.8" y="5.5" width="2.2" height="13" rx="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-loop" viewBox="0 0 24 24"><path d="M4 9.5A3.5 3.5 0 0 1 7.5 6H18l-2.5-2.5M20 14.5A3.5 3.5 0 0 1 16.5 18H6l2.5 2.5"/></symbol>
+  <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M4 7h3.5l9 10H20M4 17h3.5l9-10H20M17 4.5L20 7l-3 2.5M17 14.5L20 17l-3 2.5"/></symbol>
+  <symbol id="i-single" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 8-8 8 8 0 0 1 8 8M20 12a8 8 0 0 1-8 8 8 8 0 0 1-8-8"/><path d="M12 14.8V9.6l2.6-1v5.2"/><circle cx="10.6" cy="15" r="1.5"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5h3l4-3.5v12l-4-3.5H4z"/><path d="M15 9a4 4 0 0 1 0 6M17.5 6.5a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="i-volume-mute" viewBox="0 0 24 24"><path d="M4 9.5h3l4-3.5v12l-4-3.5H4z"/><path d="M15.5 9.5l4 5M19.5 9.5l-4 5"/></symbol>
+  <symbol id="i-comment" viewBox="0 0 24 24"><path d="M4.5 6.5h15v9h-8l-4 3.5v-3.5h-3z"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.5" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 11a7.5 7.5 0 1 0-2.2 5.3"/><path d="M19.5 4.5V11h-6"/></symbol>
+  <symbol id="i-fire" viewBox="0 0 24 24"><path d="M12 3s5 4.2 5 8.2A5 5 0 0 1 7 12c0-1.6.8-2.8 1.6-3.8C9.4 6.9 12 3 12 3z"/><path d="M12 21a4 4 0 0 0 4-4c0-2-2-3.4-4-5.5-2 2.1-4 3.5-4 5.5a4 4 0 0 0 4 4z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v10M8 11l4 4 4-4M5 19h14"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-playlist-add" viewBox="0 0 24 24"><path d="M4 7h10M4 12h10M4 17h6"/><path d="M18 13.2v6.2M15 16.3h6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 8a2 2 0 012-2h3.6l2 2.5H19a2 2 0 012 2V17a2 2 0 01-2 2H5a2 2 0 01-2-2V8z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></symbol>
+  <symbol id="i-vinyl" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="0.8" fill="currentColor"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V5h6v2M7 7l1 13h8l1-13"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4l10-10a2.5 2.5 0 1 0-3.5-3.5L4.5 16.5 4 20z"/><path d="M13.5 6.5l4 4"/></symbol>
+  <symbol id="i-win-min" viewBox="0 0 24 24"><path d="M6 12h12" stroke-width="1.6"/></symbol>
+  <symbol id="i-win-max" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="none" stroke-width="1.6"/></symbol>
+  <symbol id="i-win-close" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" stroke-width="1.6"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3.2 2"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.2" r="3.5"/><path d="M4.8 19.5c0-3.5 3.2-5.8 7.2-5.8s7.2 2.3 7.2 5.8"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3.5 14v-4M7.5 17V7M11.5 20V4M15.5 17V7M19.5 14v-4"/></symbol>
+  <symbol id="i-headphone" viewBox="0 0 24 24"><path d="M4.5 15v-3a7.5 7.5 0 0 1 15 0v3"/><rect x="3.2" y="14" width="4" height="6" rx="1.6"/><rect x="16.8" y="14" width="4" height="6" rx="1.6"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6.5 4h11v16l-5.5-4.2L6.5 20z"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15.5V4.5M12 4.5l-3.6 3.6M12 4.5l3.6 3.6"/><path d="M5 12.5v6.5h14v-6.5"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.2"/><path d="M12 9.6v3.8l2.4 1.7M9.5 3.2h5"/></symbol>
+  <symbol id="i-equalizer" viewBox="0 0 24 24"><path d="M4 17v-4M8.6 17V9M13.2 17v-6M17.8 17V6"/></symbol>
+</svg>
+
+<div class="app" id="app">
+  <!-- 侧边栏遮罩（平板抽屉模式，点击关闭侧边栏） -->
+  <div class="sidebar-scrim" id="sidebar-scrim"></div>
+  <!-- ============ 侧边栏 ============ -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-logo">
+        <img src="img/logo.png" alt="奇点音乐" />
+      </div>
+      <div class="brand-text">
+        <h1>奇点音乐</h1>
+        <p>专注于音乐的播放器</p>
+      </div>
+    </div>
+
+    <nav class="nav" id="nav">
+      <p class="nav-label">发现音乐</p>
+      <a class="nav-item" data-route="discover"><svg class="ic"><use href="#i-compass"/></svg><span>发现</span></a>
+      <a class="nav-item" data-route="charts"><svg class="ic"><use href="#i-chart"/></svg><span>榜单</span></a>
+      <a class="nav-item" data-route="square"><svg class="ic"><use href="#i-globe"/></svg><span>广场</span></a>
+      <a class="nav-item" data-route="sources"><svg class="ic"><use href="#i-plug"/></svg><span>音源</span></a>
+
+      <p class="nav-label">我的乐库</p>
+      <a class="nav-item" data-route="liked"><svg class="ic"><use href="#i-heart"/></svg><span>喜欢</span></a>
+      <a class="nav-item" data-route="playlists"><svg class="ic"><use href="#i-list"/></svg><span>歌单</span></a>
+      <a class="nav-item" data-route="downloads"><svg class="ic"><use href="#i-download"/></svg><span>下载库</span></a>
+
+      <div class="nav-label nav-label--row">
+        <span>固定歌单</span>
+        <button class="mini-btn" id="btn-new-playlist" title="新建歌单"><svg class="ic ic-sm"><use href="#i-plus"/></svg></button>
+      </div>
+      <div id="sidebar-playlists"></div>
+    </nav>
+  </aside>
+
+  <!-- ============ 主区域 ============ -->
+  <div class="main">
+    <header class="topbar">
+      <button class="menu-btn" id="btn-menu" title="菜单"><svg class="ic"><use href="#i-menu"/></svg></button>
+      <button class="back-btn" id="btn-back" title="后退"><svg class="ic"><use href="#i-back"/></svg></button>
+      <div class="search-box">
+        <svg class="ic"><use href="#i-search"/></svg>
+        <input id="search-input" type="text" placeholder="从这里开始搜索音乐 &amp; 歌手..." autocomplete="off" spellcheck="false" />
+        <button class="search-clear" id="search-clear" title="清空"><svg class="ic ic-sm"><use href="#i-close"/></svg></button>
+        <div class="search-history" id="search-history" hidden>
+          <div class="sh-head">
+            <span>搜索历史</span>
+            <button class="sh-clear" id="sh-clear" title="清空搜索历史"><svg class="ic ic-sm"><use href="#i-trash"/></svg></button>
+          </div>
+          <div class="sh-list" id="sh-list"></div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="brand-chip">
+          <span class="brand-chip-logo">Q</span>
+          <span>奇点</span>
+          <svg class="ic ic-xs"><use href="#i-chevron"/></svg>
+        </div>
+        <button class="icon-btn" id="btn-settings" title="设置"><svg class="ic"><use href="#i-gear"/></svg></button>
+        <div class="win-controls">
+          <button class="win-btn" data-win="min" title="最小化"><svg class="ic"><use href="#i-win-min"/></svg></button>
+          <button class="win-btn" data-win="max" title="最大化"><svg class="ic"><use href="#i-win-max"/></svg></button>
+          <button class="win-btn win-close" data-win="close" title="关闭"><svg class="ic"><use href="#i-win-close"/></svg></button>
+        </div>
+      </div>
+    </header>
+
+    <main class="content" id="content"></main>
+  </div>
+
+  <!-- ============ 底部播放栏 ============ -->
+  <footer class="playerbar" id="playerbar">
+    <div class="pb-progress" id="pb-progress">
+      <div class="pb-progress-fill" id="pb-progress-fill"></div>
+      <div class="pb-progress-dot" id="pb-progress-dot"></div>
+    </div>
+
+    <div class="pb-left" id="pb-current">
+      <div class="pb-cover" id="pb-cover"><svg class="ic"><use href="#i-vinyl"/></svg></div>
+      <div class="pb-meta">
+        <div class="pb-title" id="pb-title">未在播放</div>
+        <div class="pb-artist" id="pb-artist">选一首歌开始</div>
+      </div>
+    </div>
+
+    <div class="pb-center">
+      <button class="pb-btn pb-sm" id="btn-mode" title="播放模式"><svg class="ic"><use href="#i-loop"/></svg></button>
+      <button class="pb-btn" id="btn-prev" title="上一首"><svg class="ic"><use href="#i-prev"/></svg></button>
+      <button class="pb-btn pb-play" id="btn-play" title="播放/暂停"><svg class="ic"><use href="#i-play"/></svg></button>
+      <button class="pb-btn" id="btn-next" title="下一首"><svg class="ic"><use href="#i-next"/></svg></button>
+      <button class="pb-btn pb-sm" id="btn-queue" title="播放列表"><svg class="ic"><use href="#i-list"/></svg><span class="pb-count" id="pb-count">0</span></button>
+    </div>
+
+    <div class="pb-right">
+      <button class="pb-btn pb-sm" id="btn-like" title="喜欢"><svg class="ic"><use href="#i-heart"/></svg></button>
+      <div class="volume">
+        <button class="pb-btn pb-sm" id="btn-volume" title="音量"><svg class="ic"><use href="#i-volume"/></svg></button>
+        <input type="range" id="volume-range" min="0" max="100" value="70" />
+      </div>
+      <button class="pb-btn pb-sm pb-q" id="btn-quality" title="音质">SQ</button>
+      <button class="pb-btn pb-sm" id="btn-more" title="更多"><svg class="ic"><use href="#i-more"/></svg></button>
+    </div>
+  </footer>
+</div>
+
+<!-- ============ 播放详情（黑胶） ============ -->
+<section class="nowplaying" id="nowplaying" data-theme="vinyl">
+  <div class="np-bg" id="np-bg"></div>
+  <div class="np-backdrop"></div>
+
+  <header class="np-top">
+    <button class="np-collapse" id="np-collapse" title="收起"><svg class="ic"><use href="#i-chevron-down"/></svg></button>
+    <button class="np-theme-btn" id="np-theme-btn"><svg class="ic ic-sm"><use href="#i-vinyl"/></svg><span>播放器主题</span></button>
+    <div class="win-controls">
+      <button class="win-btn" data-win="min" title="最小化"><svg class="ic"><use href="#i-win-min"/></svg></button>
+      <button class="win-btn" data-win="max" title="最大化"><svg class="ic"><use href="#i-win-max"/></svg></button>
+      <button class="win-btn win-close" data-win="close" title="关闭"><svg class="ic"><use href="#i-win-close"/></svg></button>
+    </div>
+  </header>
+
+  <div class="np-body">
+    <div class="np-disc-wrap">
+      <div class="np-disc" id="np-disc">
+        <div class="disc-rings"></div>
+        <div class="disc-cover" id="np-disc-cover"></div>
+        <div class="disc-hole"></div>
+      </div>
+      <div class="np-arm" id="np-arm">
+        <div class="arm-base"></div>
+        <div class="arm-rod"></div>
+        <div class="arm-head"></div>
+      </div>
+    </div>
+
+    <div class="np-info">
+      <h2 class="np-title" id="np-title">未在播放</h2>
+      <p class="np-artist" id="np-artist"></p>
+      <div class="np-quality-row">
+        <button class="np-quality-chip" id="np-quality" title="选择音质">音质</button>
+      </div>
+      <div class="np-lyrics" id="np-lyrics"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 主题抽屉 ============ -->
+<aside class="drawer" id="theme-drawer">
+  <div class="drawer-head">
+    <div>
+      <h3>播放器主题</h3>
+      <p>点选即换，改窗自动适配</p>
+    </div>
+    <button class="icon-btn" id="drawer-close"><svg class="ic"><use href="#i-close"/></svg></button>
+  </div>
+  <div class="drawer-body">
+    <h4 class="drawer-sub">本地主题 <span id="local-theme-count">4</span></h4>
+    <div class="theme-grid" id="theme-grid"></div>
+    <h4 class="drawer-sub">网络主题 <span>0</span></h4>
+    <p class="drawer-hint">网络主题需要远程页面渲染，低配设备会明显掉帧，暂未接入。</p>
+  </div>
+</aside>
+
+<!-- ============ 播放队列 ============ -->
+<aside class="drawer drawer-queue" id="queue-drawer">
+  <div class="drawer-head">
+    <div>
+      <h3>播放队列</h3>
+      <p id="queue-sub">共 0 首</p>
+    </div>
+    <button class="icon-btn" id="queue-close"><svg class="ic"><use href="#i-close"/></svg></button>
+  </div>
+  <div class="drawer-body" id="queue-list"></div>
+</aside>
+
+<div class="toast" id="toast"></div>
+<audio id="audio" preload="auto"></audio>
+
+<!-- 设备形态标记：安卓 flavor 提供 mode.js（mobile/pad），桌面端 404 无害 -->
+<script src="mode.js"></script>
+<script src="js/api.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/dialog.js"></script>
+<script src="js/folders.js"></script>
+<script src="js/player.js"></script>
+<script src="js/views.js"></script>
+<script src="js/app.js"></script>
+<script src="js/mobile.js"></script>
+<script src="js/native-live.js"></script>
+</body>
+</html>

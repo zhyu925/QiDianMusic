@@ -1,0 +1,222 @@
+/* =====================================================================
+   奇点音乐 · 平板 / 触屏适配层
+   ---------------------------------------------------------------------
+   只在「触屏设备」或「窄视口（平板/手机）」下生效，桌面端不受影响。
+   覆盖点：
+   1. 触控热区（≥44px 无障碍标准）、去点击高亮、去 hover 依赖
+   2. 触摸手势：进度条 / 音量 / 歌词拖动不被页面滚动抢占（touch-action）
+   3. 平板布局：窄屏收起侧边栏为抽屉、卡片网格列数自适应
+   4. 横竖屏：横屏双栏、竖屏单栏
+   ===================================================================== */
+
+/* ---- 全局触屏基础 ---- */
+/* 侧边栏遮罩：始终脱离文档流，宽屏下透明不可点，不影响 grid 布局 */
+.sidebar-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(0, 0, 0, 0.32);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+.sidebar-scrim.show { opacity: 1; pointer-events: auto; }
+
+@media (hover: none), (pointer: coarse) {
+  html, body {
+    -webkit-tap-highlight-color: transparent;   /* 去掉安卓点击灰块 */
+    -webkit-touch-callout: none;                /* 去掉 iOS 长按呼出菜单 */
+  }
+  /* 触屏上没有 hover，把所有 :hover 交互改为 :active 即时反馈 */
+  * { -webkit-tap-highlight-color: transparent; }
+
+  button, a, [role="button"], .nav-item, .pl-row, .cover-card,
+  .song-row, .chip, .src-chip, .pb-cover, .pb-title {
+    touch-action: manipulation;   /* 双击不缩放、点击更快响应 */
+  }
+
+  /* 点按即时反馈：触屏无 hover，用 :active 模拟按下态 */
+  .nav-item:active,
+  .pl-row:active,
+  .chip:active,
+  .src-chip:active,
+  .song-row:active,
+  .cover-card:active { background: var(--chip-bg); }
+  .icon-btn:active,
+  .mini-btn:active,
+  .back-btn:active,
+  .row-btn:active { background: var(--chip-bg-hover); color: var(--text-1); }
+  .pb-btn:active { background: var(--chip-bg); }
+  .pb-btn.pb-sm:active { color: var(--text-1); }
+  .pb-play:active { background: var(--accent-ink); transform: scale(0.94); }
+
+  /* 可拖动的控件禁止浏览器把手势抢去做滚动/缩放 */
+  .pb-progress,
+  .volume input[type="range"],
+  .np-lyrics,
+  .chips {
+    touch-action: none;
+  }
+}
+
+/* ============================ 触控热区 ============================ */
+/* 触屏设备上，视觉小按钮的命中区扩大到 ≥44px（用负 margin 扩出去，不挤布局） */
+@media (hover: none), (pointer: coarse) {
+  /* 顶栏与侧边栏的小按钮 */
+  .back-btn,
+  .icon-btn,
+  .mini-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .win-btn { min-width: 44px; min-height: 44px; }
+
+  /* 底栏播放控制：核心按钮加大 */
+  .pb-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .pb-btn.pb-sm { width: 40px; height: 40px; }
+  .pb-play { width: 52px; height: 52px; }
+  .pb-play .ic { width: 18px; height: 18px; }
+  .pb-center { gap: 10px; }
+
+  /* 列表行内操作按钮 */
+  .row-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* 歌单行 / 导航项整行都是热区，加高 */
+  .nav-item { height: 48px; }
+  .pl-row { padding: 10px 12px; }
+
+  /* 搜索历史条目加高便于点按 */
+  .sh-item { min-height: 44px; }
+  .sh-del { width: 40px; height: 40px; opacity: 0.5; } /* 触屏无 hover，删除按钮常驻淡显 */
+
+  /* 播放页收起 / 主题按钮 */
+  .np-collapse { width: 48px; height: 48px; }
+  .np-theme-btn { height: 40px; padding: 0 16px; }
+
+  /* 抽屉关闭按钮 */
+  .drawer-head .icon-btn { min-width: 44px; min-height: 44px; }
+
+  /* 卡片封面整卡可点（触屏无 hover，播放浮层常显一个角标） */
+  .cover-card .cover-play { opacity: 0; }
+}
+
+/* ============================ 平板布局（窄视口） ============================ */
+/* 平板竖屏 / 折叠侧边栏的临界宽度（覆盖常见平板横屏 1024 / 1280） */
+@media (max-width: 1100px) {
+  /* 单列布局：侧边栏变抽屉，主区占满 */
+  .app { grid-template-columns: 1fr; }
+  .main { grid-column: 1 / -1; }
+
+  /* 隐藏固定侧边栏 */
+  .sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: var(--player-h);
+    width: 280px;
+    transform: translateX(-102%);
+    z-index: 60;
+    box-shadow: none;
+    transition: transform 0.3s cubic-bezier(0.3, 0.7, 0.2, 1);
+    background: var(--bg-sidebar);
+  }
+  .sidebar.open {
+    transform: none;
+    box-shadow: 24px 0 60px rgba(0, 0, 0, 0.22);
+  }
+
+  /* 顶栏出现「汉堡」菜单按钮 */
+  .menu-btn { display: grid !important; }
+
+  .content { padding: 12px 18px 36px; }
+  .topbar { padding: 0 12px; gap: 10px; }
+  .topbar .brand-chip { display: none; }  /* 窄屏隐藏右侧品牌标 */
+
+  /* 卡片网格：平板默认 4 列 */
+  .card-grid, .chart-all { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (max-width: 820px) {
+  .card-grid, .chart-all { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; }
+  .hero { width: 100%; }
+  .chart-featured { grid-template-columns: 1fr; }
+  .discover-top { flex-direction: column; }
+}
+
+@media (max-width: 640px) {
+  .card-grid, .chart-all { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .content { padding: 10px 12px 32px; }
+}
+
+/* ============================ 横屏 / 竖屏播放页 ============================ */
+/* 竖屏：黑胶在上、歌词在下，单栏堆叠 */
+@media (orientation: portrait) and (max-width: 1100px) {
+  .nowplaying .np-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    padding: 12px 6% 8px;
+    gap: 4px;
+    align-items: start;
+    height: calc(100% - 60px);
+    overflow-y: auto;
+  }
+  .nowplaying .np-disc { width: min(56vw, 320px); }
+  .nowplaying .np-info { align-self: start; min-height: 0; }
+  .nowplaying .np-title { font-size: 20px; }
+  .nowplaying .np-lyrics { max-height: 34vh; }
+}
+
+/* 横屏：保持桌面双栏，但缩小黑胶、放大歌词 */
+@media (orientation: landscape) and (max-width: 1100px) {
+  .nowplaying .np-disc { width: min(40vh, 340px); }
+}
+
+/* ============================ 底栏触屏优化 ============================ */
+@media (hover: none), (pointer: coarse) {
+  /* 触屏下底栏左右信息区收窄，给中控留空间 */
+  .playerbar { grid-template-columns: 1fr auto 1fr; padding: 0 12px; }
+  .pb-left { gap: 10px; }
+  .pb-cover { width: 44px; height: 44px; }
+}
+
+/* 窄屏隐藏次要控件，避免底栏拥挤 */
+@media (max-width: 820px) {
+  .pb-btn.pb-q,
+  #btn-more,
+  .pb-right .volume input[type="range"] { display: none; }
+  .pb-meta .pb-artist { max-width: 110px; }
+}
+
+/* ============================ 抽屉触屏优化 ============================ */
+@media (max-width: 820px) {
+  .drawer { width: min(88vw, 380px); }
+}
+
+/* ============================ 菜单触屏优化 ============================ */
+@media (hover: none), (pointer: coarse) {
+  /* 上下文菜单在触屏下要够大、够清晰 */
+  .ctx-menu { min-width: 200px; font-size: 14px; }
+  .ctx-menu button { min-height: 46px; padding: 10px 12px; }
+  .ctx-menu .ic { width: 17px; height: 17px; }
+}
+
+/* ============================ 汉堡菜单按钮（平板折叠侧边栏入口） ============================ */
+/* 默认隐藏，窄屏触屏下显示（display 由下面的媒体查询打开） */
+.menu-btn {
+  display: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  place-items: center;
+  color: var(--text-1);
+  flex: none;
+  -webkit-app-region: no-drag;
+}
+.menu-btn .ic { width: 20px; height: 20px; }
