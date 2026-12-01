@@ -7,15 +7,15 @@ on:
       - ".github/workflows/probe.yml"
 
 jobs:
-  m13:
-    runs-on: macos-13
+  m15intel:
+    runs-on: macos-15-intel
     steps:
       - run: sw_vers
   m15:
     runs-on: macos-15
     steps:
       - run: sw_vers
-  ubuntu:
-    runs-on: ubuntu-latest
+  m13:
+    runs-on: macos-13
     steps:
-      - run: uname -a
+      - run: sw_vers
