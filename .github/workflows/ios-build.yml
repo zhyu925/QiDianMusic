@@ -12,7 +12,9 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-14
+    # 免费账户能用的 macOS 镜像是 Intel 标签；macos-14 / macos-15 现在指向
+    # arm64 大机型，会直接 is not supported 或被无限排队
+    runs-on: macos-15-intel
     timeout-minutes: 40
 
     steps:
