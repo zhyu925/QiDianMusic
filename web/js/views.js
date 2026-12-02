@@ -890,8 +890,9 @@ const Views = (() => {
         // 皮肤切换：桌面端原本藏在右上角齿轮里，手机端没有齿轮，所以「我的」里补一个入口
         var curTheme = document.documentElement.dataset.mode === "dark" ? "dark" : "light";
         var nextTheme = curTheme === "dark" ? "light" : "dark";
-        document.documentElement.dataset.mode = nextTheme;
-        API.settings({ theme: nextTheme }).catch(function () {});
+        // 走 App.applyTheme：它除了切 data-mode，还会把 --bg-app 同步给安卓原生，
+        // 状态栏 / 导航栏颜色和系统图标明暗才会跟着一起变
+        App.applyTheme(nextTheme);
         var tv = document.getElementById("me-theme-v");
         if (tv) tv.textContent = nextTheme === "dark" ? "\u6DF1\u8272" : "\u6D45\u8272";
         var tic = e.target.closest("#me-theme");

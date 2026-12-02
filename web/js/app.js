@@ -98,10 +98,15 @@ const App = (() => {
     const gear = document.getElementById('btn-settings');
     if (gear) gear.title = mode === 'dark' ? '切换到浅色皮肤' : '切换到深色皮肤';
     API.settings({ theme: mode }).catch(() => {});
-    // 安卓原生状态栏 / 导航栏跟着皮肤走，避免浅色界面顶着一条深色状态栏
+    // 安卓原生状态栏 / 导航栏跟着皮肤走，避免浅色界面顶着一条深色状态栏。
+    // 颜色取当前皮肤的 --bg-app，原生端直接刷成同一个色号，才不会在状态栏
+    // 与页面顶栏之间留下一条肉眼可见的色差带。
     try {
+      const css = getComputedStyle(document.documentElement);
+      let bar = (css.getPropertyValue('--bg-app') || '').trim();
+      if (!bar) bar = mode === 'light' ? '#F6F7FA' : '#0E1014';
       if (window.QidianNative && window.QidianNative.setAppearance) {
-        window.QidianNative.setAppearance(mode);
+        window.QidianNative.setAppearance(mode, bar);
       }
     } catch (e) {}
   }
@@ -575,6 +580,32 @@ const App = (() => {
       }
       if (e.key === 'Escape') input.blur();
     });
+
+    /* 手机上点输入框以外的地方、切页面、滚列表，都要把历史面板收掉。
+       桌面端只靠 blur 就够了，但 Android WebView 里 focus 常常在点了别处
+       之后依然留在输入框上（不触发 blur），面板就一路挂着不消失。 */
+    document.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (shPanel.hidden) return;
+        const t = e.target;
+        if (t && (t.closest && (t.closest('.search-box') || t.closest('#search-history')))) return;
+        hideSearchHistory();
+        if (document.activeElement === input) input.blur();
+      },
+      true
+    );
+    window.addEventListener('hashchange', hideSearchHistory);
+    content.addEventListener('scroll', hideSearchHistory, { passive: true });
+    document.addEventListener(
+      'touchmove',
+      (e) => {
+        const t = e.target;
+        if (t && t.closest && t.closest('#search-history')) return;
+        hideSearchHistory();
+      },
+      { passive: true }
+    );
     document.getElementById('search-clear').addEventListener('click', () => {
       input.value = '';
       box.classList.remove('has-value');

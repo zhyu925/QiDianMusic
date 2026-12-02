@@ -2372,3 +2372,34 @@ body.np-open .volume input[type="range"]::-webkit-slider-runnable-track {
 @media (max-width: 720px) {
   .hf-card { padding: 18px 16px; border-radius: 14px; }
 }
+
+/* =====================================================================
+   浅色皮肤：桌面 / 平板播放页（v1.2.31）
+   ---------------------------------------------------------------------
+   原来只把 .nowplaying 的底色改成浅色，盖在上面的封面雾化层与暗角遮罩
+   还是深色，整页看上去依旧是黑的。这里把这两层与歌词层级色一起翻过来。
+   ===================================================================== */
+[data-mode="light"] .np-bg {
+  opacity: 0.14;
+  filter: blur(64px) saturate(1.1) brightness(1.4);
+}
+[data-mode="light"] .np-backdrop {
+  background: radial-gradient(ellipse at 32% 42%, rgba(255, 255, 255, 0.5), rgba(244, 245, 247, 0.92) 78%);
+}
+[data-mode="light"] .np-artist { color: rgba(30, 32, 36, 0.55); }
+[data-mode="light"] .lyric-line { color: rgba(30, 32, 36, 0.55); }
+[data-mode="light"] .lyric-line.past { color: rgba(30, 32, 36, 0.3); }
+[data-mode="light"] .lyric-line:hover { color: rgba(30, 32, 36, 0.85); }
+[data-mode="light"] .lyric-empty { color: rgba(30, 32, 36, 0.42); }
+[data-mode="light"] .np-collapse:hover,
+[data-mode="light"] .np-theme-btn:hover { background: rgba(16, 32, 48, 0.08); }
+[data-mode="light"] .np-top .win-btn { color: rgba(30, 32, 36, 0.82); }
+[data-mode="light"] .np-top .win-btn:hover { background: rgba(16, 32, 48, 0.08); color: #16212b; }
+[data-mode="light"] .nowplaying[data-theme="cover"] .np-disc,
+[data-mode="light"] .nowplaying[data-theme="card"] .np-disc {
+  box-shadow: 0 24px 60px rgba(16, 40, 60, 0.18);
+}
+[data-mode="light"] .np-quality-chip {
+  background: rgba(16, 32, 48, 0.06);
+  border-color: rgba(16, 32, 48, 0.1);
+}

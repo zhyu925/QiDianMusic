@@ -75,9 +75,10 @@ html.m-ui[data-mode="light"],
 .m-ui .main {
   grid-column: 1;
   grid-row: 1;
-  background:
-    radial-gradient(120% 60% at 50% -10%, rgba(28, 92, 88, 0.35), transparent 62%),
-    var(--bg-app);
+  /* 顶栏正上方就是系统状态栏，这里必须是纯色 --bg-app：
+     页面上缘一旦带渐变，原生状态栏（只能是单色）就必然和它差一档色，
+     浅色皮肤下那条灰带就是这么来的。 */
+  background: var(--bg-app);
 }
 .m-ui .playerbar { grid-row: 2; }
 .m-ui .sidebar,
@@ -962,7 +963,7 @@ html.m-ui[data-mode="light"],
 /* ---------------- 抽屉（队列 / 主题）：手机上全屏化 ---------------- */
 .m-ui .drawer {
   width: 100vw;
-  background: #0a1117;
+  background: var(--bg-elev);
   border-left: 0;
 }
 .m-ui .drawer::before {
@@ -1001,4 +1002,70 @@ html.m-ui[data-mode="light"],
   background: rgba(16, 26, 34, 0.86);
   border: 1px solid var(--m-line);
   backdrop-filter: blur(14px);
+}
+
+/* =====================================================================
+   浅色皮肤：手机端播放页 / 队列抽屉整体转浅（v1.2.31）
+   ---------------------------------------------------------------------
+   播放页原本按效果图写死深色（背景 #05090c + 白色歌词），
+   切到浅色皮肤后页面外壳变浅、播放页却还是黑的，看着像两个 App。
+   这里把底色、封面雾化层、遮罩、歌词层级色的白透明全部翻成墨透明。
+   ===================================================================== */
+[data-mode="light"] .m-ui .nowplaying {
+  background: #f2f5f9;
+  color: #16212b;
+}
+[data-mode="light"] .m-ui .np-bg {
+  opacity: 0.16;
+  filter: blur(72px) saturate(1.05) brightness(1.3);
+}
+[data-mode="light"] .m-ui .np-backdrop {
+  background:
+    radial-gradient(120% 70% at 50% 6%, rgba(15, 164, 106, 0.1), transparent 60%),
+    radial-gradient(ellipse at 50% 100%, rgba(242, 245, 249, 0.94), rgba(242, 245, 249, 0.66) 62%);
+}
+/* 黑胶的投影在浅底上要收着，否则一圈脏灰 */
+[data-mode="light"] .m-ui .nowplaying .np-disc {
+  filter: drop-shadow(0 14px 34px rgba(16, 40, 60, 0.18));
+}
+[data-mode="light"] .m-ui .np-disc .disc-rings {
+  box-shadow:
+    0 0 0 1px rgba(15, 164, 106, 0.18) inset,
+    0 0 34px rgba(15, 164, 106, 0.2),
+    0 0 72px rgba(15, 164, 106, 0.12);
+}
+/* 歌词：墨色分量，当前句用品牌绿，不再是一片白字 */
+[data-mode="light"] .m-ui .np-lyrics .lyric-line {
+  color: rgba(16, 32, 48, 0.4);
+}
+[data-mode="light"] .m-ui .np-lyrics .lyric-line.past {
+  color: rgba(16, 32, 48, 0.26);
+}
+[data-mode="light"] .m-ui .np-lyrics .lyric-line.active,
+[data-mode="light"] .m-ui .np-lyrics.m-l2 .lyric-line.is-cur {
+  color: #0b8f5c;
+}
+[data-mode="light"] .m-ui .np-lyrics.m-l2 .lyric-line.is-next {
+  color: rgba(16, 32, 48, 0.5);
+}
+[data-mode="light"] .m-ui .np-lyrics.m-full .lyric-line {
+  color: rgba(16, 32, 48, 0.42);
+}
+[data-mode="light"] .m-ui .np-lyrics.m-full .lyric-line.past {
+  color: rgba(16, 32, 48, 0.26);
+}
+[data-mode="light"] .m-ui .np-lyrics.m-full .lyric-line.active,
+[data-mode="light"] .m-ui .np-lyrics.m-full .lyric-line.is-fullcur {
+  color: #0b8f5c;
+}
+[data-mode="light"] .m-ui .np-lyric-exit {
+  background: rgba(16, 32, 48, 0.08);
+  color: rgba(16, 32, 48, 0.72);
+}
+/* 队列 / 主题抽屉顶部那层绿雾也换成浅色版本 */
+[data-mode="light"] .m-ui .drawer::before {
+  background: linear-gradient(180deg, rgba(15, 164, 106, 0.08), rgba(var(--m-bg-rgb), 0) 42%);
+}
+[data-mode="light"] .m-ui .batch-bar {
+  background: rgba(255, 255, 255, 0.9);
 }
