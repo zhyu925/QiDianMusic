@@ -15,6 +15,12 @@
  *   - 喜欢 / 最近 / 歌单 / 下载库全部收进「我的」（/me）
  */
 (() => {
+  // 平板（Android pad APK / iPad）走桌面版布局，但列表、卡片要跟手机一样带封面，
+  // 这层标记专门给 CSS 用：html.p-ui
+  if (window.QIDIAN_DEVICE_MODE === 'pad') {
+    document.documentElement.classList.add('p-ui');
+  }
+
   const marked = window.QIDIAN_DEVICE_MODE === 'mobile';
   const narrow = !window.QIDIAN_DEVICE_MODE &&
     window.matchMedia('(max-width: 640px)').matches;

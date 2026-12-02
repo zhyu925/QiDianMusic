@@ -15,6 +15,7 @@ const aggregate = require('./aggregate');
 const store = require('./store');
 const lxSources = require('./lx/registry');
 const qualityMod = require('./lib/quality');
+const origins = require('./lib/origins');
 const downloads = require('./download');
 const { request, getText, UA_PC, UA_MOBILE } = require('./lib/http');
 const { SOURCE_HEADERS } = require('./lib/headers');
@@ -522,6 +523,11 @@ async function route(req, res) {
     const songs = await cached(`chart-songs:${source}:${id}`, 10 * 60 * 1000, () =>
       src.getTopListSongs(id)
     );
+    try {
+      await origins.repairPlaylist(`chart:${source}:${id}`, songs || []);
+    } catch {
+      /* 同上 */
+    }
     return json(res, { id, source, songs });
   }
 
@@ -531,6 +537,12 @@ async function route(req, res) {
     const src = sources.get(source);
     if (!src || !src.getPlaylistDetail) return fail(res, '该音源不支持歌单', 400);
     const data = await cached(`pl:${source}:${id}`, 10 * 60 * 1000, () => src.getPlaylistDetail(id));
+    // 「未知歌手」补全：按歌名回查原唱信息并缓存，歌单更新后只补变化的曲目
+    try {
+      await origins.repairPlaylist(`pl:${source}:${id}`, data.songs || []);
+    } catch {
+      /* 补全失败不影响歌单本身 */
+    }
     return json(res, data);
   }
 

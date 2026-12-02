@@ -2403,3 +2403,24 @@ body.np-open .volume input[type="range"]::-webkit-slider-runnable-track {
   background: rgba(16, 32, 48, 0.06);
   border-color: rgba(16, 32, 48, 0.1);
 }
+
+/* ================= 平板端（iPad / pad 包）：列表补封面 =================
+ * 桌面版为了信息密度把 .song-cover 全局隐藏；平板是触屏、宽度也够，
+ * 照手机版给每首歌配 46px 封面，播放器与歌单页的观感才一致。
+ */
+html.p-ui .song-cover {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 11px;
+  overflow: hidden;
+  place-items: center;
+  background: var(--chip-bg);
+  color: var(--text-3);
+}
+html.p-ui .song-cover img { width: 100%; height: 100%; object-fit: cover; }
+html.p-ui .song-row { height: 66px; gap: 12px; }
+html.p-ui .song-idx { width: 26px; }
+html.p-ui .song-name { font-size: 14px; }
+html.p-ui .song-artist { font-size: 12px; margin-top: 2px; }

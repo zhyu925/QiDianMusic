@@ -162,7 +162,10 @@ async function getSongsDetail(ids) {
     const chunk = ids.slice(i, i + 200).map(String);
     const c = JSON.stringify(chunk.map((id) => ({ id })));
     const data = await weapi(DETAIL_API, { c, ids: JSON.stringify(chunk) });
-    for (const s of data?.songs || []) out.push(mapSong(s));
+    // 这里回的是「原始接口结构」，由调用方统一走 mapSong。
+    // 早先在这里就 mapSong 过一次，getPlaylistDetail 又 map 一次，
+    // 第二遍拿不到 ar/al 字段，整张歌单的歌手、专辑、封面全空 —— 「未知歌手」的根因。
+    for (const s of data?.songs || []) out.push(s);
   }
   return out;
 }
