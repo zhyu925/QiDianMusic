@@ -12,8 +12,6 @@
 
 const fs = require('fs');
 const path = require('path');
-const { Readable } = require('stream');
-const { pipeline } = require('stream/promises');
 
 const PAN = 'https://pan.baidu.com';
 const APP_ID = '250528';
@@ -335,12 +333,21 @@ class PanClient {
     if (!total || !acceptRanges || workers <= 1) {
       const res = await fetch(finalUrl, { headers, redirect: 'follow' });
       if (!res.ok) throw new PanError(`下载失败（HTTP ${res.status}）`);
-      const ws = fs.createWriteStream(dest);
-      res.body.on('data', (c) => {
-        written += c.length;
-        onProgress && onProgress(written, total);
-      });
-      await pipeline(Readable.fromWeb(res.body), ws);
+      // 不用 stream 模块：安卓端 esbuild 打浏览器包时解析不了 stream/promises，
+      // 这里手动 openSync + writeSync，桌面和 Android 都能通过编译。
+      const fd = fs.openSync(dest, 'w');
+      try {
+        let pos = 0;
+        for await (const chunk of res.body) {
+          if (isCancelled && isCancelled()) throw new PanError('已取消');
+          fs.writeSync(fd, Buffer.from(chunk), 0, chunk.length, pos);
+          pos += chunk.length;
+          written = pos;
+          onProgress && onProgress(written, total || pos);
+        }
+      } finally {
+        fs.closeSync(fd);
+      }
       return fs.statSync(dest).size;
     }
 
