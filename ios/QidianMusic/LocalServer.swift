@@ -323,13 +323,24 @@ final class LocalServer {
             respond(connection, status: 400, text: "{\"error\":\"bad img target\"}")
             return
         }
+        fetchImage(connection, url: url, source: request.query["source"], retryHTTPS: true)
+    }
+
+    private func fetchImage(_ connection: NWConnection, url: URL, source: String?, retryHTTPS: Bool) {
         var req = URLRequest(url: url)
         req.timeoutInterval = 20
-        SourceHeaders.apply(to: &req, source: request.query["source"])
+        SourceHeaders.apply(to: &req, source: source)
 
         URLSession.shared.dataTask(with: req) { [weak self] data, response, error in
             guard let self else { return }
             guard let data, error == nil, !data.isEmpty else {
+                // 图床在 http 上偶发被系统拦掉：原样升到 https 再试一次，
+                // 网易 / QQ / 酷狗 / 咪咕的图床都支持 https
+                if retryHTTPS, url.scheme == "http",
+                   let https = URL(string: url.absoluteString.replacingOccurrences(of: "http://", with: "https://")) {
+                    self.fetchImage(connection, url: https, source: source, retryHTTPS: false)
+                    return
+                }
                 self.respond(connection, status: 502, text: "{\"error\":\"image fetch failed\"}")
                 return
             }

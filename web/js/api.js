@@ -247,8 +247,15 @@ const API = (() => {
     },
     imgUrl(url, source) {
       if (!url) return '';
+      // iOS 的 WKWebView 对 http 图片偶发被 ATS 拦成空白（安卓/桌面不受影响）。
+      // iOS 构建会写入 window.QIDIAN_BUILD，这里只对 iOS 把图床地址升到 https，
+      // 网易 / QQ / 酷狗 / 咪咕的图床都支持 https。
+      let target = url;
+      if (window.QIDIAN_BUILD && /^http:\/\//i.test(target)) {
+        target = target.replace(/^http:\/\//i, 'https://');
+      }
       const u = new URL('/api/img', location.href);
-      u.searchParams.set('url', url);
+      u.searchParams.set('url', target);
       if (source) u.searchParams.set('source', source);
       return u.toString();
     },
