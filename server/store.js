@@ -32,6 +32,8 @@ const DEFAULTS = {
     hifiniUrl: 'https://www.hifini.com.cn',
     hifiniUser: '',
     hifiniPass: '',
+    // 站点加滑块验证后脚本登录过不去，这里存浏览器登录后的 Cookie，优先用它
+    hifiniCookie: '',
   },
   liked: [],
   playlists: [

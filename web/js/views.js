@@ -752,6 +752,12 @@ const Views = (() => {
 
       <div class="me-sec-head"><h2>\u64AD\u653E\u4E0E\u8BBE\u7F6E</h2></div>
       <div class="me-settings">
+        <button class="me-row" id="me-theme">
+          <span class="me-row-ic">${U.icon(boot && boot.settings && boot.settings.theme === "dark" ? "#i-moon" : "#i-sun")}</span>
+          <span class="me-row-t">\u5916\u89C2\u76AE\u80A4</span>
+          <span class="me-row-v" id="me-theme-v">${boot && boot.settings && boot.settings.theme === "dark" ? "\u6DF1\u8272" : "\u6D45\u8272"}</span>
+          ${U.icon("#i-chevron", "ic-xs")}
+        </button>
         <button class="me-row" id="me-player-theme">
           <span class="me-row-ic">${U.icon("#i-vinyl")}</span>
           <span class="me-row-t">\u64AD\u653E\u5668\u6837\u5F0F</span>
@@ -805,6 +811,19 @@ const Views = (() => {
       }
       if (e.target.closest("#me-share") || e.target.closest("#me-sources")) return App.go("/sources");
       if (e.target.closest("#me-hifini")) return App.go("/hifini");
+      if (e.target.closest("#me-theme")) {
+        // 皮肤切换：桌面端原本藏在右上角齿轮里，手机端没有齿轮，所以「我的」里补一个入口
+        var curTheme = document.documentElement.dataset.mode === "dark" ? "dark" : "light";
+        var nextTheme = curTheme === "dark" ? "light" : "dark";
+        document.documentElement.dataset.mode = nextTheme;
+        API.settings({ theme: nextTheme }).catch(function () {});
+        var tv = document.getElementById("me-theme-v");
+        if (tv) tv.textContent = nextTheme === "dark" ? "\u6DF1\u8272" : "\u6D45\u8272";
+        var tic = e.target.closest("#me-theme");
+        if (tic) tic.querySelector(".me-row-ic").innerHTML = U.icon(nextTheme === "dark" ? "#i-moon" : "#i-sun");
+        U.toast(nextTheme === "dark" ? "\u5DF2\u5207\u6362\u5230\u6DF1\u8272\u76AE\u80A4" : "\u5DF2\u5207\u6362\u5230\u6D45\u8272\u76AE\u80A4");
+        return;
+      }
       if (e.target.closest("#me-new")) return App.createPlaylist();
       if (e.target.closest("#me-player-theme")) {
         (_b2 = document.getElementById("np-theme-btn")) == null ? void 0 : _b2.click();
@@ -866,6 +885,12 @@ const Views = (() => {
           <button class="hf-btn" id="hf-save">\u4FDD\u5B58\u5E76\u767B\u5F55</button>
           <span class="hf-status" id="hf-status">${ready ? "\u8D26\u53F7\u5DF2\u4FDD\u5B58" : "\u5C1A\u672A\u914D\u7F6E"}</span>
         </div>
+        <label class="hf-field">
+          <span>Cookie\uFF08\u63A8\u8350\uFF09</span>
+          <input class="hf-input" id="hf-cookie" type="text" inputmode="text" autocomplete="off"
+                 placeholder="${boot.hifiniCookieMode ? "\u5DF2\u4FDD\u5B58 Cookie\uFF0C\u7559\u7A7A\u5219\u4E0D\u4FEE\u6539" : "\u6D4F\u89C8\u5668\u767B\u5F55\u540E\u590D\u5236 Cookie \u7C98\u5728\u8FD9\u91CC"}">
+        </label>
+        <p class="hf-note">\u7AD9\u70B9\u5DF2\u52A0\u6ED1\u5757\u9A8C\u8BC1\uFF0C\u8D26\u53F7\u5BC6\u7801\u767B\u5F55\u4F1A\u88AB\u62E6\uFF1B\u5728\u6D4F\u89C8\u5668\u767B\u5F55 www.hifini.com.cn \u540E\uFF0C\u590D\u5236\u6574\u6761 Cookie \u7C98\u5728\u4E0A\u9762\uFF0C\u641C\u7D22\u5C31\u80FD\u7528\u3002</p>
         <p class="hf-note">\u53EA\u5728\u641C\u7D22\u548C\u8BD5\u542C\u65F6\u767B\u5F55\u8BBA\u575B\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u56DE\u5E16\u3001\u4E0D\u4F1A\u6D88\u8017\u91D1\u5E01\uFF0C\u4E5F\u4E0D\u78B0\u767E\u5EA6\u7F51\u76D8\u3002\u5BC6\u7801\u4FDD\u5B58\u5728\u672C\u673A library.json\u3002</p>
       </section>`;
     const statusEl = document.getElementById("hf-status");
@@ -882,13 +907,17 @@ const Views = (() => {
       const url = String(((_a = document.getElementById("hf-url")) == null ? void 0 : _a.value) || "").trim();
       const user = String(((_b = document.getElementById("hf-user")) == null ? void 0 : _b.value) || "").trim();
       const pass = String(((_c = document.getElementById("hf-pass")) == null ? void 0 : _c.value) || "").trim();
-      if (!url || !user) return say("\u7AD9\u70B9\u548C\u8D26\u53F7\u90FD\u8981\u586B", false);
-      if (!pass && !ready) return say("\u7B2C\u4E00\u6B21\u914D\u7F6E\u9700\u8981\u586B\u5BC6\u7801", false);
+      var _d;
+      const cookie = String(((_d = document.getElementById("hf-cookie")) == null ? void 0 : _d.value) || "").trim();
+      if (!url) return say("\u7AD9\u70B9\u5730\u5740\u8981\u586B", false);
+      if (!cookie && !user) return say("\u586B Cookie\uFF0C\u6216\u586B\u8D26\u53F7\u5BC6\u7801", false);
+      if (!cookie && !pass && !ready) return say("\u7B2C\u4E00\u6B21\u914D\u7F6E\u9700\u8981\u586B\u5BC6\u7801\uFF0C\u6216\u76F4\u63A5\u7C98 Cookie", false);
       btn.disabled = true;
-      say("\u4FDD\u5B58\u5E76\u767B\u5F55\u4E2D\u2026");
+      say("\u4FDD\u5B58\u5E76\u9A8C\u8BC1\u4E2D\u2026");
       try {
         const patch = { hifiniUrl: url.replace(/\/+$/, ""), hifiniUser: user };
         if (pass) patch.hifiniPass = pass;
+        if (cookie) patch.hifiniCookie = cookie;
         await API.settings(patch);
         const r = await API.hifiniTest();
         window.APP_BOOT = window.APP_BOOT || {};
@@ -898,12 +927,18 @@ const Views = (() => {
           hifiniPass: ""
         });
         window.APP_BOOT.hifiniReady = true;
+        window.APP_BOOT.hifiniCookieMode = !!cookie || !!window.APP_BOOT.hifiniCookieMode;
         const input = document.getElementById("hf-pass");
         if (input) {
           input.value = "";
           input.placeholder = "\u5DF2\u4FDD\u5B58\uFF0C\u7559\u7A7A\u5219\u4E0D\u4FEE\u6539";
         }
-        say(`\u767B\u5F55\u6210\u529F\uFF1A${r.user || user}`, true);
+        const cinput = document.getElementById("hf-cookie");
+        if (cinput) {
+          cinput.value = "";
+          cinput.placeholder = "\u5DF2\u4FDD\u5B58 Cookie\uFF0C\u7559\u7A7A\u5219\u4E0D\u4FEE\u6539";
+        }
+        say(r.mode === "cookie" ? "\u97F3\u4E50\u78C1\u573A Cookie \u5DF2\u751F\u6548" : `\u767B\u5F55\u6210\u529F\uFF1A${r.user || user}`, true);
         U.toast("\u97F3\u4E50\u78C1\u573A\u5DF2\u63A5\u901A");
       } catch (err) {
         say(err.message || "\u8FDE\u63A5\u5931\u8D25", false);
@@ -1532,7 +1567,7 @@ const Views = (() => {
     return { cls: "ok", text: "\u5C31\u7EEA" };
   }
   async function sourcePage() {
-    var _a, _b, _c;
+    var _a, _b, _c, _d, _e, _f;
     content.innerHTML = `<div class="page-head"><h1 class="page-title">\u97F3\u6E90</h1><span class="page-desc">\u52A0\u8F7D\u4E2D\u2026</span></div>`;
     let lx = [];
     try {
@@ -1563,6 +1598,20 @@ const Views = (() => {
               </span>`
     ).join("")}
         </div>
+      </section>
+
+      <section class="src-sec">
+        <div class="src-sec-head">
+          <h2 class="src-sec-title">\u97F3\u4E50\u78C1\u573A</h2>
+          <span class="src-sec-desc">HiFiNi \u8BBA\u575B\u97F3\u6E90 \xB7 \u641C\u7D22\u539F\u5531\u4E0E\u8BD5\u542C</span>
+          <span class="src-sec-flag">${(_d = window.APP_BOOT) == null ? void 0 : _d.hifiniReady ? "\u5DF2\u914D\u7F6E" : "\u914D\u7F6E\u8D26\u53F7"}</span>
+        </div>
+        <button class="me-row" id="src-hifini">
+          <span class="me-row-ic">${U.icon("#i-wave")}</span>
+          <span class="me-row-t">\u97F3\u4E50\u78C1\u573A\u8D26\u53F7\u4E0E Cookie</span>
+          <span class="me-row-v">${(_e = window.APP_BOOT) == null ? void 0 : _e.hifiniCookieMode ? "Cookie \u6A21\u5F0F" : ((_f = window.APP_BOOT) == null ? void 0 : _f.hifiniReady) ? "\u8D26\u53F7\u5DF2\u914D" : "\u53BB\u914D\u7F6E"}</span>
+          ${U.icon("#i-chevron", "ic-xs")}
+        </button>
       </section>
 
       <section class="src-sec">
@@ -1606,6 +1655,7 @@ const Views = (() => {
         </p>
       </section>`;
     onContent("click", (e) => {
+      if (e.target.closest("#src-hifini")) return App.go("/hifini");
       const sw = e.target.closest(".sw");
       if (!sw) return;
       const on = sw.getAttribute("aria-checked") !== "true";

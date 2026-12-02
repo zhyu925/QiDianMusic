@@ -435,7 +435,10 @@ async function route(req, res) {
   if (p === '/api/bootstrap') {
     const state = store.getState();
     // 密码不往页面里带：前端只关心「有没有配过」，改密码时再 POST 一次即可
-    const hifiniReady = !!(state.settings.hifiniUser && state.settings.hifiniPass);
+    const hifiniReady = !!(
+      state.settings.hifiniCookie ||
+      (state.settings.hifiniUser && state.settings.hifiniPass)
+    );
     // 冷启动先悄悄把论坛登录态热起来，别让用户打开 App 后的第一次搜索
     // 卡在登录上被判超时，结果里看不到音乐磁场原唱。
     if (hifiniReady) {
@@ -444,8 +447,9 @@ async function route(req, res) {
     }
     return json(res, {
       ...state,
-      settings: { ...state.settings, hifiniPass: '' },
+      settings: { ...state.settings, hifiniPass: '', hifiniCookie: '' },
       hifiniReady,
+      hifiniCookieMode: !!state.settings.hifiniCookie,
       sources: sources.meta(),
     });
   }
@@ -700,17 +704,26 @@ async function route(req, res) {
 
   if (p === '/api/settings' && method === 'POST') {
     const body = await readBody(req);
+    if (body && typeof body.hifiniCookie === 'string') {
+      // 只留 name=value; 形式，避免用户连 "Cookie:" 前缀一起粘进来
+      body.hifiniCookie = body.hifiniCookie
+        .replace(/^\s*cookie\s*:\s*/i, '')
+        .replace(/[\r\n]+/g, ' ')
+        .trim();
+    }
     const settings = store.updateSettings(body || {});
     // 站点 / 账号改了，旧的登录态必须丢掉，否则测的还是上一组凭据
     if (Object.prototype.hasOwnProperty.call(body || {}, 'hifiniUser') ||
         Object.prototype.hasOwnProperty.call(body || {}, 'hifiniPass') ||
+        Object.prototype.hasOwnProperty.call(body || {}, 'hifiniCookie') ||
         Object.prototype.hasOwnProperty.call(body || {}, 'hifiniUrl')) {
       const hifini = sources.get('hifini');
       if (hifini?.resetSession) hifini.resetSession();
     }
     return json(res, {
-      settings: { ...settings, hifiniPass: '' },
-      hifiniReady: !!(settings.hifiniUser && settings.hifiniPass),
+      settings: { ...settings, hifiniPass: '', hifiniCookie: '' },
+      hifiniReady: !!(settings.hifiniCookie || (settings.hifiniUser && settings.hifiniPass)),
+      hifiniCookieMode: !!settings.hifiniCookie,
     });
   }
 

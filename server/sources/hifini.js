@@ -60,19 +60,23 @@ function baseSettings() {
     base: String(s.hifiniUrl || 'https://www.hifini.com.cn').replace(/\/+$/, ''),
     user: String(s.hifiniUser || '').trim(),
     pass: String(s.hifiniPass || ''),
+    // 站点 2026-11 起上了滑块验证，脚本登录拿不到会话；
+    // 允许直接粘浏览器里登录后的 Cookie，跳过登录步骤。
+    cookie: String(s.hifiniCookie || '').trim(),
   };
 }
 
 /* --------------------------- 会话 / 站点防护 --------------------------- */
 
-let session = null; // { key, base, cookies:Map, at }
+let session = null; // { key, base, cookies:Map, raw, at }
 
 function sessionKey(cfg) {
-  return crypto.createHash('sha1').update(`${cfg.base}|${cfg.user}|${cfg.pass}`).digest('hex');
+  return crypto.createHash('sha1').update(`${cfg.base}|${cfg.user}|${cfg.pass}|${cfg.cookie}`).digest('hex');
 }
 
 function cookieHeader() {
   if (!session) return '';
+  if (session.raw) return session.raw;
   return [...session.cookies.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
 }
 
@@ -161,10 +165,16 @@ async function sitePost(cfg, path, form) {
 
 async function login(force = false) {
   const cfg = baseSettings();
-  if (!cfg.user || !cfg.pass) throw new Error('音乐磁场账号未配置（我的 → 音乐磁场）');
   const key = sessionKey(cfg);
   if (!force && session && session.key === key && Date.now() - session.at < LOGIN_TTL) return session;
 
+  // 优先走 Cookie：站点加了滑块验证，脚本登录会停在验证页
+  if (cfg.cookie) {
+    session = { key, base: cfg.base, cookies: new Map(), raw: cfg.cookie, at: Date.now() };
+    return session;
+  }
+
+  if (!cfg.user || !cfg.pass) throw new Error('音乐磁场未配置：我的 → 音乐磁场，填 Cookie 或账号密码');
   session = { key, base: cfg.base, cookies: new Map(), at: 0 };
   const home = await siteGet(cfg, '/');
   // 站点偶尔会下发 guard cookie，补上它要求的 guardret 才放行后续请求
@@ -203,10 +213,14 @@ async function search(keyword, limit = 10) {
   let blocks = html.match(/<li class="media thread[\s\S]*?<\/li>/g) || [];
   // 会话过期时站点会悄悄退回登录页，表现为 0 条；重登一次再搜
   if (!blocks.length && /user-login\.htm/.test(html) && !/退出/.test(html)) {
+    if (cfg.cookie) throw new Error('音乐磁场 Cookie 已失效，请重新从浏览器复制');
     await login(true);
     page = await siteGet(cfg, `/?search-${encodeURIComponent(keyword)}-1.htm`);
     html = page.text || '';
     blocks = html.match(/<li class="media thread[\s\S]*?<\/li>/g) || [];
+  }
+  if (!blocks.length && /_guard\/html\.js/.test(html)) {
+    throw new Error('音乐磁场触发了滑块验证，请到「我的 → 音乐磁场」粘贴浏览器 Cookie');
   }
   const items = [];
   for (const block of blocks) {
@@ -308,7 +322,18 @@ async function getLyric() {
 /** 设置页「测试连接」用：强制重登一次，顺便报站点/账号 */
 async function test() {
   const cfg = baseSettings();
-  if (!cfg.user || !cfg.pass) throw new Error('请先填写音乐磁场账号和密码');
+  if (cfg.cookie) {
+    await login(true);
+    const res = await siteGet(cfg, '/');
+    const html = res.text || '';
+    if (res.status >= 400) throw new Error(`音乐磁场站点无响应（HTTP ${res.status}）`);
+    if (/_guard\/html\.js/.test(html)) throw new Error('Cookie 无效或已过期（站点仍要求滑块验证）');
+    if (/user-login\.htm/.test(html) && !/退出|logout/.test(html)) {
+      throw new Error('Cookie 未登录（页面仍显示登录入口）');
+    }
+    return { ok: true, base: cfg.base, mode: 'cookie' };
+  }
+  if (!cfg.user || !cfg.pass) throw new Error('请先填写音乐磁场 Cookie 或账号密码');
   await login(true);
   return { ok: true, base: cfg.base, user: cfg.user };
 }

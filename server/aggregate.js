@@ -173,12 +173,18 @@ async function searchAll(keyword, sourceIds, limitPerSource = 10) {
     groups.get(key).push(song);
   }
   const unique = [];
+  // 同名同歌手只留一条，但「留哪条」决定了列表里看到的是哪个音源。
+  // 音乐磁场帖子是可直放的完整音源，咪咕收录原唱最全（尤其晚会/影视主题曲），
+  // 所以按这个顺序挑，避免同名曲永远被 QQ 抢走、用户看不到咪咕版本。
+  const PICK_ORDER = ['hifini', 'migu', 'qq', 'netease', 'kugou', 'kuwo', 'qianqian', 'bilibili'];
+  const pickRank = (s) => {
+    const i = PICK_ORDER.indexOf(s.source);
+    return i < 0 ? PICK_ORDER.length : i;
+  };
   for (const [, group] of groups) {
-    // 同名同歌手的版本里，音乐磁场的帖子带的是可直接播的完整音源，
-    // 优先露它，「我的」里配的论坛账号才看得到效果；取流失败仍会自动换源。
-    const hifini = group.find((s) => s.source === 'hifini' && !s.isVip);
-    const free = hifini || group.find((s) => !s.isVip);
-    const pick = free || group.slice().sort((a, b) => (b.playCount || 0) - (a.playCount || 0))[0];
+    const free = group.filter((s) => !s.isVip);
+    const pool = free.length ? free : group;
+    const pick = pool.slice().sort((a, b) => pickRank(a) - pickRank(b))[0];
     unique.push(pick);
   }
 
