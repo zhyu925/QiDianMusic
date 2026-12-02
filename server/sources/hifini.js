@@ -319,6 +319,44 @@ async function getLyric() {
   return { lrc: '', tlyric: '' };
 }
 
+/* --------------------------- 百度网盘高音质 --------------------------- */
+
+const netdiskCache = new Map(); // tid → { at, link, pwd }
+
+/** 从帖子正文里抠出百度网盘分享链接与提取码（帖子一般都写成「链接：… 提取码：abcd」） */
+function parseNetdisk(html) {
+  const text = String(html || '');
+  const link = (text.match(/https?:\/\/pan\.baidu\.com\/(?:s\/[0-9A-Za-z_\-]+|share\/init\?surl=[0-9A-Za-z_\-]+)/) || [])[0] || '';
+  let pwd = (text.match(/(?:提取码|提取碼|访问码|访问密码|密码)\s*[:：]?\s*([0-9A-Za-z]{4})/) || [])[1] || '';
+  if (!pwd) {
+    const p = text.match(/[?&]pwd=([0-9A-Za-z]{4})/);
+    pwd = p ? p[1] : '';
+  }
+  return { link, pwd };
+}
+
+/**
+ * 取帖子里挂的百度网盘地址。
+ * 只负责「找到链接 + 提取码」，真正的下载要用户自己的网盘登录态，
+ * 所以这里不代下，交由前端展示/复制，用户在自己网盘里取原文件。
+ */
+async function getNetdisk(song) {
+  const tid = song?.extra?.tid || song?.id;
+  if (!tid) throw new Error('缺少音乐磁场帖子 id');
+  const hit = netdiskCache.get(String(tid));
+  if (hit && Date.now() - hit.at < 30 * 60 * 1000 && hit.link) {
+    return { link: hit.link, pwd: hit.pwd, tid: String(tid) };
+  }
+  const cfg = baseSettings();
+  await login();
+  const res = await siteGet(cfg, `/thread-${tid}.htm`, { timeout: 15000 });
+  const html = res.text || '';
+  const { link, pwd } = parseNetdisk(html);
+  if (!link) throw new Error(`《${song?.name || '该曲'}》帖子里没有百度网盘链接`);
+  netdiskCache.set(String(tid), { at: Date.now(), link, pwd });
+  return { link, pwd, tid: String(tid) };
+}
+
 /** 设置页「测试连接」用：强制重登一次，顺便报站点/账号 */
 async function test() {
   const cfg = baseSettings();
@@ -350,6 +388,7 @@ module.exports = {
   search,
   getPlayUrl,
   getLyric,
+  getNetdisk,
   test,
   resetSession,
 };

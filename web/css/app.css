@@ -900,6 +900,28 @@ button {
   flex: none;
   font-weight: 400;
 }
+/* 音源标签按来源上色，一眼看出这首歌来自哪个音源 */
+.src-tag.src-migu { color: #e8425a; border-color: rgba(232, 66, 90, 0.35); background: rgba(232, 66, 90, 0.12); }
+.src-tag.src-hifini { color: #1fae74; border-color: rgba(31, 174, 116, 0.35); background: rgba(31, 174, 116, 0.13); }
+.src-tag.src-qq { color: #2b8fe8; border-color: rgba(43, 143, 232, 0.35); background: rgba(43, 143, 232, 0.12); }
+.src-tag.src-kugou { color: #4a6cf7; border-color: rgba(74, 108, 247, 0.35); background: rgba(74, 108, 247, 0.12); }
+.src-tag.src-kuwo { color: #f08c1a; border-color: rgba(240, 140, 26, 0.35); background: rgba(240, 140, 26, 0.12); }
+.src-tag.src-netease { color: #d93a3a; border-color: rgba(217, 58, 58, 0.35); background: rgba(217, 58, 58, 0.12); }
+.src-tag.src-qianqian { color: #7a5cf0; border-color: rgba(122, 92, 240, 0.35); background: rgba(122, 92, 240, 0.12); }
+.src-tag.src-bilibili { color: #ff6699; border-color: rgba(255, 102, 153, 0.35); background: rgba(255, 102, 153, 0.12); }
+/* 原唱标：跨源确认过的原唱，比音源标更醒目 */
+.tag-origin {
+  font-size: 10px;
+  padding: 1.5px 6px;
+  border-radius: 4px;
+  flex: none;
+  font-weight: 600;
+  color: #0f9f68;
+  background: rgba(31, 174, 116, 0.14);
+  border: 1px solid rgba(31, 174, 116, 0.4);
+}
+.song-row.playing .tag-origin { background: rgba(255, 255, 255, 0.55); }
+[data-mode="dark"] .song-row.playing .tag-origin { background: rgba(0, 0, 0, 0.25); }
 .song-row.playing .src-tag { background: rgba(255, 255, 255, 0.5); }
 [data-mode="dark"] .song-row.playing .src-tag { background: rgba(0, 0, 0, 0.25); }
 .song-artist {

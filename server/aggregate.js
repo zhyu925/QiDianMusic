@@ -173,19 +173,39 @@ async function searchAll(keyword, sourceIds, limitPerSource = 10) {
     groups.get(key).push(song);
   }
   const unique = [];
-  // 同名同歌手只留一条，但「留哪条」决定了列表里看到的是哪个音源。
-  // 音乐磁场帖子是可直放的完整音源，咪咕收录原唱最全（尤其晚会/影视主题曲），
-  // 所以按这个顺序挑，避免同名曲永远被 QQ 抢走、用户看不到咪咕版本。
+  // 同名同歌手合并：默认只留一条，但音乐磁场（完整音源帖）和咪咕（原唱最全，
+  // 尤其晚会/影视主题曲）这两家要同时保留 —— 用户明确要求「两边都搜出来就都留」。
+  // 其余音源仍只留一条，避免列表被同一首歌刷屏。
   const PICK_ORDER = ['hifini', 'migu', 'qq', 'netease', 'kugou', 'kuwo', 'qianqian', 'bilibili'];
+  const KEEP_MULTI = ['hifini', 'migu'];
   const pickRank = (s) => {
     const i = PICK_ORDER.indexOf(s.source);
     return i < 0 ? PICK_ORDER.length : i;
   };
+  const bestOf = (arr) => {
+    const free = arr.filter((s) => !s.isVip);
+    const pool = free.length ? free : arr;
+    return pool.slice().sort((a, b) => pickRank(a) - pickRank(b))[0];
+  };
   for (const [, group] of groups) {
-    const free = group.filter((s) => !s.isVip);
-    const pool = free.length ? free : group;
-    const pick = pool.slice().sort((a, b) => pickRank(a) - pickRank(b))[0];
-    unique.push(pick);
+    // 同一音源内部先各自去重（一源多帖只留最优的一条）
+    const bySource = new Map();
+    for (const song of group) {
+      const arr = bySource.get(song.source) || [];
+      arr.push(song);
+      bySource.set(song.source, arr);
+    }
+    const others = [];
+    let keptMulti = 0;
+    for (const [srcId, arr] of bySource) {
+      const pick = bestOf(arr);
+      if (KEEP_MULTI.includes(srcId)) {
+        unique.push(pick);
+        keptMulti++;
+      } else others.push(pick);
+    }
+    // 没有 hifini / 咪咕 兜着时才补一个其它源的代表，否则同一首歌会重复出现三次
+    if (!keptMulti && others.length) unique.push(bestOf(others));
   }
 
   const support = originSupport(merged);
@@ -208,15 +228,37 @@ async function searchAll(keyword, sourceIds, limitPerSource = 10) {
   }
 
   const rank = (list) => {
+    const tokens = queryTokens(keyword);
     const scored = list.map((song, idx) => {
       let s = score(keyword, song);
-      const hits = support.get(`${baseTitle(song.name)}|${normalize(song.artist)}`)?.size || 1;
+      const base = baseTitle(song.name);
+      const artist = normalize(song.artist);
+      const hits = support.get(`${base}|${artist}`)?.size || 1;
       // 跨源一致 = 原唱候选：每多一个音源 +3 分，最多 +12
       s += Math.min(hits - 1, 4) * 3;
-      return { song, idx, s };
+      // 原唱标记：跨源≥2 家都收录、且是该歌出现最多的歌手、标题确实对得上关键词。
+      // 这类条目在列表里打「原唱」标，并整体提到最前面（用户明确要求原唱前置）。
+      const top = topArtist.get(base);
+      const nameRelated = (tokens.length ? tokens : [normalize(keyword)]).some(
+        (t) => nameMatchScore(t, song) >= 46
+      );
+      const isOriginal =
+        hits >= 2 &&
+        !!top &&
+        top.artist === artist &&
+        top.hits >= 2 &&
+        nameRelated &&
+        !isVersionName(song.name || '') &&
+        !SHOW_RE.test(song.name || '');
+      if (isOriginal) s += 8;
+      return { song, idx, s, isOriginal };
     });
-    scored.sort((a, b) => (b.s - a.s) || (a.idx - b.idx));
-    return scored.map((x) => ({ ...x.song, matchScore: Math.round(x.s) }));
+    scored.sort((a, b) => (b.isOriginal - a.isOriginal) || (b.s - a.s) || (a.idx - b.idx));
+    return scored.map((x) => ({
+      ...x.song,
+      matchScore: Math.round(x.s),
+      isOriginal: x.isOriginal || undefined,
+    }));
   };
 
   return {
@@ -378,4 +420,11 @@ async function resolveLyric(song) {
   return { lrc: '', lines: [], from: null };
 }
 
-module.exports = { searchAll, resolvePlayUrl, resolveLyric, score, normalize };
+/** 音乐磁场帖子里挂的百度网盘（高音质原文件）地址与提取码 */
+async function resolveNetdisk(song) {
+  const src = sources.get(song.source);
+  if (!src || !src.getNetdisk) throw new Error('该音源没有网盘资源');
+  return src.getNetdisk(song);
+}
+
+module.exports = { searchAll, resolvePlayUrl, resolveLyric, resolveNetdisk, score, normalize };

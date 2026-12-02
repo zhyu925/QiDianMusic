@@ -562,6 +562,18 @@ async function route(req, res) {
     return json(res, data);
   }
 
+  // 音乐磁场帖子里的百度网盘高音质原文件（返回分享链接 + 提取码，由前端展示）
+  if (p === '/api/netdisk') {
+    const song = songFromQuery(q);
+    if (!song.source || !song.id) return fail(res, '缺少 source/id', 400);
+    try {
+      const data = await aggregate.resolveNetdisk(song);
+      return json(res, { ok: true, ...data });
+    } catch (e) {
+      return fail(res, e.message || '网盘资源获取失败', 404);
+    }
+  }
+
   if (p === '/api/stream') return handleStream(req, res, q);
   if (p === '/api/img') return handleImage(req, res, q);
 

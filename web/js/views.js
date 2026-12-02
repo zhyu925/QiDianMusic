@@ -106,6 +106,7 @@ const Views = (() => {
         <div class="song-main">
           <div class="song-name">
             <span class="nm">${U.esc(song.name)}</span>
+            ${song.isOriginal ? '<span class="tag-origin">原唱</span>' : ""}
             ${qualityTag(song)}
             <span class="src-tag src-${song.source}">${SOURCE_NAME[song.source] || song.source}</span>
             ${song.isVip ? '<span class="tag-vip">VIP</span>' : ""}
@@ -117,11 +118,67 @@ const Views = (() => {
         <div class="song-actions">
           <button class="row-btn ${liked2 ? "on" : ""}" data-act="like" title="${liked2 ? "\u53D6\u6D88\u559C\u6B22" : "\u559C\u6B22"}">${U.icon(liked2 ? "#i-heart-fill" : "#i-heart", "ic-sm")}</button>
           <button class="row-btn" data-act="playlist" title="\u6DFB\u52A0\u5230\u6B4C\u5355">${U.icon("#i-playlist-add", "ic-sm")}</button>
+          ${song.source === "hifini" ? `<button class="row-btn row-btn-pan" data-act="netdisk" title="\u767E\u5EA6\u7F51\u76D8\u9AD8\u97F3\u8D28">${U.icon("#i-download", "ic-sm")}</button>` : ""}
           <button class="row-btn" data-act="download" title="\u4E0B\u8F7D">${U.icon("#i-download", "ic-sm")}</button>
           ${opts.removable ? `<button class="row-btn row-btn-del" data-act="remove" title="\u4ECE\u6B4C\u5355\u79FB\u9664">${U.icon("#i-close", "ic-sm")}</button>` : ""}
         </div>
       </div>`;
   }
+  /** 复制文本：WebView / 桌面 / 手机都尽量落到系统剪贴板 */
+  function copyText(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_) {
+      /* 掉到下面的兜底 */
+    }
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /** 音乐磁场帖子里的百度网盘原文件：解析出分享链接 + 提取码，交给用户自己取 */
+  function openNetdisk(song, anchor) {
+    const r = anchor ? anchor.getBoundingClientRect() : { left: 24, top: 240 };
+    U.toast("\u6B63\u5728\u89E3\u6790\u7F51\u76D8\u94FE\u63A5\u2026");
+    API.get("/api/netdisk", { source: song.source, id: song.id })
+      .then((d) => {
+        const pwd = d.pwd || "";
+        U.menu(r.left, Math.max(10, r.top - 8), [
+          {
+            label: pwd ? `\u6253\u5F00\u7F51\u76D8\uFF08\u63D0\u53D6\u7801 ${pwd}\uFF09` : "\u6253\u5F00\u7F51\u76D8\u94FE\u63A5",
+            icon: "#i-list",
+            onClick: () => {
+              if (pwd) copyText(pwd);
+              window.open(d.link, "_blank");
+              U.toast(pwd ? `\u63D0\u53D6\u7801 ${pwd} \u5DF2\u590D\u5236\uFF0C\u6253\u5F00\u540E\u7C98\u4E0A\u5373\u53EF` : "\u5DF2\u6253\u5F00\u7F51\u76D8");
+            },
+          },
+          {
+            label: "\u590D\u5236\u94FE\u63A5 + \u63D0\u53D6\u7801",
+            icon: "#i-download",
+            onClick: () => {
+              const txt = pwd ? `${d.link} \u63D0\u53D6\u7801\uFF1A${pwd}` : d.link;
+              U.toast(copyText(txt) ? "\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F" : "\u590D\u5236\u5931\u8D25\uFF0C\u8BF7\u624B\u52A8\u590D\u5236");
+            },
+          },
+        ]);
+      })
+      .catch((e) => U.toast((e && e.message) || "\u7F51\u76D8\u89E3\u6790\u5931\u8D25"));
+  }
+
   function bindSongList(container, songs, opts = {}) {
     const handler = (e) => {
       const row = e.target.closest("[data-song-i]");
@@ -150,6 +207,8 @@ const Views = (() => {
           App.downloadSong(song);
         } else if (act === "remove") {
           opts.onRemove && opts.onRemove(song, i, row);
+        } else if (act === "netdisk") {
+          openNetdisk(song, actBtn);
         }
         return;
       }
