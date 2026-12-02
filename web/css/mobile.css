@@ -46,7 +46,7 @@
 /* 浅色皮肤：手机端也能跟随「我的 → 外观皮肤」切换，不再恒定深色。
    .m-ui 与 [data-mode] 都挂在 <html> 上，所以必须写同元素选择器。 */
 html.m-ui[data-mode="light"],
-[data-mode="light"] .m-ui {
+html.m-ui[data-mode="light"] {
   --bg-app: #f4f7fa;
   --bg-sidebar: #ffffff;
   --bg-elev: #ffffff;
@@ -687,7 +687,7 @@ html.m-ui[data-mode="light"],
   text-align: center;
 }
 .m-ui .np-lyrics .lyric-line,
-[data-mode="light"] .m-ui .np-lyrics .lyric-line {
+html.m-ui[data-mode="light"] .np-lyrics .lyric-line {
   font-size: 14.5px;
   line-height: 1.95;
   text-align: center;
@@ -751,7 +751,7 @@ html.m-ui[data-mode="light"],
 /* 全屏歌词沿用播放内核自己的滚轮 / 拖拽滚动（内部是 translate，不是原生滚动） */
 .m-ui .np-lyrics.m-full::-webkit-scrollbar { display: none; }
 .m-ui .np-lyrics.m-full .lyric-line,
-[data-mode="light"] .m-ui .np-lyrics.m-full .lyric-line {
+html.m-ui[data-mode="light"] .np-lyrics.m-full .lyric-line {
   display: block;
   color: rgba(var(--m-ink), 0.34);
   font-size: 15px;
@@ -1011,61 +1011,61 @@ html.m-ui[data-mode="light"],
    切到浅色皮肤后页面外壳变浅、播放页却还是黑的，看着像两个 App。
    这里把底色、封面雾化层、遮罩、歌词层级色的白透明全部翻成墨透明。
    ===================================================================== */
-[data-mode="light"] .m-ui .nowplaying {
+html.m-ui[data-mode="light"] .nowplaying {
   background: #f2f5f9;
   color: #16212b;
 }
-[data-mode="light"] .m-ui .np-bg {
+html.m-ui[data-mode="light"] .np-bg {
   opacity: 0.16;
   filter: blur(72px) saturate(1.05) brightness(1.3);
 }
-[data-mode="light"] .m-ui .np-backdrop {
+html.m-ui[data-mode="light"] .np-backdrop {
   background:
     radial-gradient(120% 70% at 50% 6%, rgba(15, 164, 106, 0.1), transparent 60%),
     radial-gradient(ellipse at 50% 100%, rgba(242, 245, 249, 0.94), rgba(242, 245, 249, 0.66) 62%);
 }
 /* 黑胶的投影在浅底上要收着，否则一圈脏灰 */
-[data-mode="light"] .m-ui .nowplaying .np-disc {
+html.m-ui[data-mode="light"] .nowplaying .np-disc {
   filter: drop-shadow(0 14px 34px rgba(16, 40, 60, 0.18));
 }
-[data-mode="light"] .m-ui .np-disc .disc-rings {
+html.m-ui[data-mode="light"] .np-disc .disc-rings {
   box-shadow:
     0 0 0 1px rgba(15, 164, 106, 0.18) inset,
     0 0 34px rgba(15, 164, 106, 0.2),
     0 0 72px rgba(15, 164, 106, 0.12);
 }
 /* 歌词：墨色分量，当前句用品牌绿，不再是一片白字 */
-[data-mode="light"] .m-ui .np-lyrics .lyric-line {
+html.m-ui[data-mode="light"] .np-lyrics .lyric-line {
   color: rgba(16, 32, 48, 0.4);
 }
-[data-mode="light"] .m-ui .np-lyrics .lyric-line.past {
+html.m-ui[data-mode="light"] .np-lyrics .lyric-line.past {
   color: rgba(16, 32, 48, 0.26);
 }
-[data-mode="light"] .m-ui .np-lyrics .lyric-line.active,
-[data-mode="light"] .m-ui .np-lyrics.m-l2 .lyric-line.is-cur {
+html.m-ui[data-mode="light"] .np-lyrics .lyric-line.active,
+html.m-ui[data-mode="light"] .np-lyrics.m-l2 .lyric-line.is-cur {
   color: #0b8f5c;
 }
-[data-mode="light"] .m-ui .np-lyrics.m-l2 .lyric-line.is-next {
+html.m-ui[data-mode="light"] .np-lyrics.m-l2 .lyric-line.is-next {
   color: rgba(16, 32, 48, 0.5);
 }
-[data-mode="light"] .m-ui .np-lyrics.m-full .lyric-line {
+html.m-ui[data-mode="light"] .np-lyrics.m-full .lyric-line {
   color: rgba(16, 32, 48, 0.42);
 }
-[data-mode="light"] .m-ui .np-lyrics.m-full .lyric-line.past {
+html.m-ui[data-mode="light"] .np-lyrics.m-full .lyric-line.past {
   color: rgba(16, 32, 48, 0.26);
 }
-[data-mode="light"] .m-ui .np-lyrics.m-full .lyric-line.active,
-[data-mode="light"] .m-ui .np-lyrics.m-full .lyric-line.is-fullcur {
+html.m-ui[data-mode="light"] .np-lyrics.m-full .lyric-line.active,
+html.m-ui[data-mode="light"] .np-lyrics.m-full .lyric-line.is-fullcur {
   color: #0b8f5c;
 }
-[data-mode="light"] .m-ui .np-lyric-exit {
+html.m-ui[data-mode="light"] .np-lyric-exit {
   background: rgba(16, 32, 48, 0.08);
   color: rgba(16, 32, 48, 0.72);
 }
 /* 队列 / 主题抽屉顶部那层绿雾也换成浅色版本 */
-[data-mode="light"] .m-ui .drawer::before {
+html.m-ui[data-mode="light"] .drawer::before {
   background: linear-gradient(180deg, rgba(15, 164, 106, 0.08), rgba(var(--m-bg-rgb), 0) 42%);
 }
-[data-mode="light"] .m-ui .batch-bar {
+html.m-ui[data-mode="light"] .batch-bar {
   background: rgba(255, 255, 255, 0.9);
 }
