@@ -12,6 +12,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { getText, openStream } = require('./http');
 
 const PAN = 'https://pan.baidu.com';
 const APP_ID = '250528';
@@ -72,28 +73,23 @@ class PanClient {
   }
 
   async request(url, { method = 'GET', headers = {}, body, timeout = 25000 } = {}) {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), timeout);
-    try {
-      const res = await fetch(url, {
-        method,
-        body,
-        redirect: 'follow',
-        signal: ctrl.signal,
-        headers: {
-          'User-Agent': UA,
-          Referer: PAN + '/',
-          Accept: 'application/json, text/plain, */*',
-          'Accept-Language': 'zh-CN,zh;q=0.9',
-          ...(this.jar.BDUSS ? { Cookie: this.cookieHeader() } : {}),
-          ...headers,
-        },
-      });
-      const text = await res.text();
-      return { status: res.status, url: res.url, headers: res.headers, text };
-    } finally {
-      clearTimeout(timer);
-    }
+    // 走 lib/http（Node 的 http/https）。安卓/iOS 内核里必须这样：
+    // 那里的全局 fetch 是浏览器的，跨域请求会被 CORS 拦掉，表现为「failed to fetch」。
+    const res = await getText(url, {
+      method,
+      body,
+      timeout,
+      redirects: 5,
+      headers: {
+        'User-Agent': UA,
+        Referer: PAN + '/',
+        Accept: 'application/json, text/plain, */*',
+        'Accept-Language': 'zh-CN,zh;q=0.9',
+        ...(this.jar.BDUSS ? { Cookie: this.cookieHeader() } : {}),
+        ...headers,
+      },
+    });
+    return { status: res.status, url: res.url || url, headers: res.headers, text: res.text };
   }
 
   jsonOf(res, label) {
@@ -313,42 +309,73 @@ class PanClient {
     };
     let head;
     try {
-      head = await fetch(dlinkUrl, { headers, redirect: 'follow' });
+      head = await openStream(dlinkUrl, { headers, timeout: 30000 });
     } catch (e) {
       throw new PanError(`下载直链不可用：${e.message}`);
     }
-    if (head.status >= 400) throw new PanError(`下载直链不可用（HTTP ${head.status}）`);
-    const total = Number(head.headers.get('content-length')) || 0;
-    const acceptRanges = /bytes/i.test(head.headers.get('accept-ranges') || '');
-    const finalUrl = head.url || dlinkUrl;
-    try {
-      if (head.body) await head.body.cancel();
-    } catch {
-      /* ignore */
+    if (head.status >= 400) {
+      try {
+        head.close();
+      } catch {
+        /* ignore */
+      }
+      throw new PanError(`下载直链不可用（HTTP ${head.status}）`);
     }
+    const total = Number(head.headers['content-length']) || 0;
+    const acceptRanges = /bytes/i.test(head.headers['accept-ranges'] || '');
 
     fs.mkdirSync(path.dirname(dest) || '.', { recursive: true });
     let written = 0;
 
+    /** 把一个流写进 fd 的 [start,end] 区间（end<0 表示写到底） */
+    const pump = (stream, fd, start, end) =>
+      new Promise((resolve, reject) => {
+        let pos = start;
+        stream.on('data', (chunk) => {
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          if (isCancelled && isCancelled()) {
+            reject(new PanError('已取消'));
+            return;
+          }
+          let slice = buf;
+          if (end >= 0 && pos + buf.length > end + 1) slice = buf.subarray(0, end - pos + 1);
+          try {
+            fs.writeSync(fd, slice, 0, slice.length, pos);
+          } catch (e) {
+            reject(e);
+            return;
+          }
+          pos += slice.length;
+          written += slice.length;
+          onProgress && onProgress(written, total || pos);
+          if (end >= 0 && pos > end) {
+            try {
+              stream.destroy && stream.destroy();
+            } catch {
+              /* ignore */
+            }
+          }
+        });
+        stream.on('end', resolve);
+        stream.on('error', reject);
+        stream.on('close', resolve);
+      });
+
     if (!total || !acceptRanges || workers <= 1) {
-      const res = await fetch(finalUrl, { headers, redirect: 'follow' });
-      if (!res.ok) throw new PanError(`下载失败（HTTP ${res.status}）`);
       // 不用 stream 模块：安卓端 esbuild 打浏览器包时解析不了 stream/promises，
       // 这里手动 openSync + writeSync，桌面和 Android 都能通过编译。
       const fd = fs.openSync(dest, 'w');
       try {
-        let pos = 0;
-        for await (const chunk of res.body) {
-          if (isCancelled && isCancelled()) throw new PanError('已取消');
-          fs.writeSync(fd, Buffer.from(chunk), 0, chunk.length, pos);
-          pos += chunk.length;
-          written = pos;
-          onProgress && onProgress(written, total || pos);
-        }
+        await pump(head.stream, fd, 0, -1);
       } finally {
         fs.closeSync(fd);
       }
       return fs.statSync(dest).size;
+    }
+    try {
+      head.close();
+    } catch {
+      /* 只用了头部信息，关掉这条连接 */
     }
 
     // 分片并发：先按总长把文件撑开，各线程 seek 写自己的区间
@@ -366,24 +393,21 @@ class PanClient {
     await Promise.all(
       parts.map(async ({ start, end }) => {
         for (let attempt = 0; attempt < 3; attempt++) {
+          let rs = null;
           try {
-            const rs = await fetch(finalUrl, {
+            rs = await openStream(dlinkUrl, {
               headers: { ...headers, Range: `bytes=${start}-${end}` },
-              redirect: 'follow',
+              timeout: 60000,
             });
             if (rs.status !== 200 && rs.status !== 206) throw new PanError(`分片 HTTP ${rs.status}`);
-            let pos = start;
-            for await (const chunkBuf of rs.body) {
-              if (isCancelled && isCancelled()) throw new PanError('已取消');
-              if (pos > end) break;
-              const slice = chunkBuf.subarray(0, Math.min(chunkBuf.length, end - pos + 1));
-              fs.writeSync(fd, slice, 0, slice.length, pos);
-              pos += slice.length;
-              written += slice.length;
-              onProgress && onProgress(written, total);
-            }
+            await pump(rs.stream, fd, start, end);
             return;
           } catch (e) {
+            try {
+              rs && rs.close();
+            } catch {
+              /* ignore */
+            }
             if (isCancelled && isCancelled()) throw e;
             if (attempt === 2) errors.push(e.message || String(e));
             await sleep(1000);

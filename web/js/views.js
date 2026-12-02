@@ -1094,7 +1094,7 @@ const Views = (() => {
           if (replyText) patch.hifiniReplyText = replyText;
           await API.settings(patch);
           const r = await API.netdiskCheck();
-          if (!r || !r.ok) throw new Error("\u7F51\u76D8\u68C0\u67E5\u672A\u901A\u8FC7");
+          if (!r || !r.ok) throw new Error((r && r.error) || "\u7F51\u76D8\u68C0\u67E5\u672A\u901A\u8FC7");
           bSay("\u7F51\u76D8\u5DF2\u8FDE\u63A5\uFF08uk " + String(r.uk).slice(0, 4) + "\u2026\uFF09", true);
           U.toast("\u767E\u5EA6\u7F51\u76D8\u5DF2\u8FDE\u63A5");
         } catch (err) {

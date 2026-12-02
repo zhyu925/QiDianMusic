@@ -112,7 +112,7 @@ function request(urlStr, options = {}) {
         const chunks = [];
         stream.on('data', (c) => chunks.push(c));
         stream.on('end', () =>
-          resolve({ status, headers: res.headers, buffer: Buffer.concat(chunks) })
+          resolve({ status, url: urlStr, headers: res.headers, buffer: Buffer.concat(chunks) })
         );
         stream.on('error', reject);
       }
@@ -223,8 +223,8 @@ function openStream(urlStr, options = {}) {
           headers: res.headers,
           stream: res,
           close: () => {
-            res.destroy();
-            req.destroy();
+            if (res && typeof res.destroy === 'function') res.destroy();
+            if (req && typeof req.destroy === 'function') req.destroy();
           },
         });
       }

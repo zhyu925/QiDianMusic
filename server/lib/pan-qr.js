@@ -13,12 +13,29 @@
  */
 
 const { PanClient } = require('./pan');
+const { request } = require('./http');
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const PASSPORT = 'https://passport.baidu.com';
 const PAN = 'https://pan.baidu.com';
 const TTL = 10 * 60 * 1000;
+
+/**
+ * 网络层统一走 lib/http（Node http），不走全局 fetch：
+ * 安卓/iOS 内核里 fetch 是浏览器实现，跨域会被 CORS 拦掉（failed to fetch）。
+ * 这里固定 redirects:0，由调用方手动跟随，以便收集每一跳的 Set-Cookie。
+ */
+async function netGet(url, { method = 'GET', headers = {}, timeout = 25000 } = {}) {
+  const r = await request(url, { method, headers, redirects: 0, timeout });
+  return {
+    status: r.status,
+    url: r.url || url,
+    headers: r.headers,
+    buffer: r.buffer,
+    text: r.buffer ? r.buffer.toString('utf8') : '',
+  };
+}
 
 const rand = (n, chars) => {
   let s = '';
@@ -65,7 +82,8 @@ class QrLogin {
   }
 
   absorb(headers) {
-    const list = headers.getSetCookie ? headers.getSetCookie() : [];
+    const raw = headers && (headers['set-cookie'] || headers['Set-Cookie']);
+    const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
     for (const c of list) {
       const [kv] = String(c).split(';');
       const i = kv.indexOf('=');
@@ -73,12 +91,11 @@ class QrLogin {
     }
   }
 
-  /** 手动跟随跳转，沿途收集 Set-Cookie（fetch 的自动跳转会丢掉中间响应头） */
+  /** 手动跟随跳转，沿途收集 Set-Cookie（自动跟随会丢掉中间响应头） */
   async open(url, { max = 6 } = {}) {
     let cur = url;
     for (let i = 0; i < max; i++) {
-      const res = await fetch(cur, {
-        redirect: 'manual',
+      const res = await netGet(cur, {
         headers: {
           'User-Agent': UA,
           Referer: PAN + '/',
@@ -87,17 +104,12 @@ class QrLogin {
         },
       });
       this.absorb(res.headers);
-      const loc = res.headers.get('location');
+      const loc = res.headers && (res.headers.location || res.headers.Location);
       if (res.status >= 300 && res.status < 400 && loc) {
-        cur = new URL(loc, cur).toString();
-        try {
-          await res.body?.cancel();
-        } catch {
-          /* ignore */
-        }
+        cur = new URL(String(loc), cur).toString();
         continue;
       }
-      return { status: res.status, url: cur, text: await res.text() };
+      return { status: res.status, url: cur, text: res.text };
     }
     return { status: 0, url: cur, text: '' };
   }
@@ -121,10 +133,10 @@ class QrLogin {
       /* 首页拿不到 cookie 不影响取二维码 */
     }
     const params = new URLSearchParams({ ...this.baseParams(), lp: 'pc', qrloginfrom: 'pc' });
-    const res = await fetch(`${PASSPORT}/v2/api/getqrcode?${params}`, {
+    const res = await netGet(`${PASSPORT}/v2/api/getqrcode?${params}`, {
       headers: { 'User-Agent': UA, Referer: PAN + '/' },
     });
-    const j = jsonp(await res.text());
+    const j = jsonp(res.text);
     if ((j.errno != null && j.errno !== 0) || !j.sign) {
       throw new Error(j.errmsg || '二维码获取失败，请稍后重试');
     }
@@ -137,20 +149,22 @@ class QrLogin {
 
   async image() {
     if (!this.imgurl) throw new Error('二维码地址为空');
-    const res = await fetch(this.imgurl, {
+    const res = await netGet(this.imgurl, {
       headers: { 'User-Agent': UA, Referer: PAN + '/' },
     });
-    if (!res.ok) throw new Error(`二维码图片获取失败（HTTP ${res.status}）`);
-    const buf = Buffer.from(await res.arrayBuffer());
-    return { data: buf, type: res.headers.get('content-type') || 'image/png' };
+    if (res.status >= 400) throw new Error(`二维码图片获取失败（HTTP ${res.status}）`);
+    return {
+      data: res.buffer,
+      type: (res.headers && res.headers['content-type']) || 'image/png',
+    };
   }
 
   async unicast() {
     const params = new URLSearchParams({ ...this.baseParams(), channel_id: this.sign });
-    const res = await fetch(`${PASSPORT}/channel/unicast?${params}`, {
+    const res = await netGet(`${PASSPORT}/channel/unicast?${params}`, {
       headers: { 'User-Agent': UA, Referer: PAN + '/' },
     });
-    const j = jsonp(await res.text());
+    const j = jsonp(res.text);
     let cv = j.channel_v;
     if (typeof cv === 'string') {
       try {

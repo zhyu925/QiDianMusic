@@ -48,12 +48,20 @@ globalThis.fetch = async function qidianFetch(input, init) {
     ? null
     : (typeof opts.body === 'string' ? opts.body : String(opts.body));
 
-  const out = await dispatch({
-    method: opts.method || 'GET',
-    url: u.pathname + u.search,
-    headers: {},
-    body,
-  });
+  let out;
+  try {
+    out = await dispatch({
+      method: opts.method || 'GET',
+      url: u.pathname + u.search,
+      headers: {},
+      body,
+    });
+  } catch (e) {
+    // 路由里抛异常时如果不接住，fetch 会直接 reject，页面只能看到「failed to fetch」，
+    // 真正原因（比如网络层报错）就丢了。这里折成 500 JSON，让前端把原文显示出来。
+    const msg = (e && (e.message || String(e))) || '内核异常';
+    out = { status: 500, body: JSON.stringify({ ok: false, error: msg }) };
+  }
 
   const text = typeof out.body === 'string' ? out.body : String(out.body);
 
