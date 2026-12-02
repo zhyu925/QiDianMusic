@@ -23,14 +23,26 @@ const nativeFetch = globalThis.fetch.bind(globalThis);
 const streamUrls = new Map();
 
 globalThis.fetch = async function qidianFetch(input, init) {
+  // input 可能是字符串、URL 对象或 Request，先统一折成绝对地址再判断
   const raw = typeof input === 'string'
     ? input
-    : (input && input.url) || String(input || '');
+    : (input && input.href) || (input && input.url) || String(input || '');
 
-  const isApi = raw.startsWith('/api/') || /^https?:\/\/qidian\.local\/api\//.test(raw);
+  let target = null;
+  try {
+    target = new URL(raw, location.href);
+  } catch (_) {
+    target = null;
+  }
+
+  // 只接管「本站自己」的 /api/*：安卓页面在 qidian.local，iOS 在 127.0.0.1:端口。
+  // 早先这里写死了 qidian.local，iOS 上 /api 请求全被当成外部请求，
+  // 落到本地静态服务后被回 unhandled api，页面起不来。
+  const isApi = !!target && target.origin === location.origin
+    && target.pathname.indexOf('/api/') === 0;
   if (!isApi) return nativeFetch(input, init);
 
-  const u = new URL(raw, location.href);
+  const u = target;
   const opts = init || {};
   const body = opts.body == null
     ? null
