@@ -139,6 +139,8 @@ function taskView(t) {
     br: t.br || 0,
     folderId: t.folderId || '',
     folder: t.folder || '',
+    stage: t.stage || '',
+    mode: t.mode || 'stream',
     queuePos: t.status === 'queued' ? waiting.indexOf(t.id) + 1 : 0,
     startedAt: t.startedAt || 0,
     resumable: !!t.resumable,
@@ -203,7 +205,7 @@ function pump() {
     const t = tasks.get(id);
     if (!t || t.status !== 'queued') continue;
     active++;
-    run(t)
+    (t.mode === 'netdisk' ? runNetdisk(t) : run(t))
       .catch(() => {})
       .finally(() => {
         active--;
@@ -468,8 +470,157 @@ function filePath(name) {
   return full;
 }
 
+/**
+ * 音乐磁场帖子的「高音质」任务：帖子 → 百度网盘 → 转存 → 直链 → 落盘。
+ * 与走音源直链的任务共用任务表/队列/进度轮询，只是取流路径不同。
+ */
+function startNetdisk(song, folderId) {
+  const id = 'nd_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const folder = folderId ? store.listFolders('download').find((f) => f.id === folderId) : null;
+  const task = {
+    id,
+    mode: 'netdisk',
+    song,
+    quality: 'hires',
+    requestedQuality: 'netdisk',
+    status: 'queued',
+    stage: '排队中',
+    received: 0,
+    total: 0,
+    error: '',
+    file: '',
+    folderId: folder ? folder.id : '',
+    folder: folder ? folder.name : '',
+  };
+  tasks.set(id, task);
+  waiting.push(id);
+  pump();
+  return taskView(task);
+}
+
+const THROTTLE_MS = 500; // 进度刷太快只会让前端白轮询
+
+async function runNetdisk(task) {
+  const pan = require('./lib/pan');
+  task.status = 'running';
+  task.startedAt = Date.now();
+  task.error = '';
+  let absFile = '';
+  let partFile = '';
+  try {
+    ensureDir();
+    const sub = task.folderId ? folderSlug(task.folder) : '';
+    const dir = sub ? path.join(DIR, sub) : DIR;
+    fs.mkdirSync(dir, { recursive: true });
+
+    task.stage = '解析帖子网盘链接';
+    task.total = 0;
+    const share = await aggregate.resolveNetdisk(task.song); // { link, pwd, replied }
+    if (task.cancelled) throw new Error('已取消');
+
+    const settings = store.getState()?.settings || {};
+    const client = pan.create(settings);
+    if (!client.loggedIn) {
+      throw new Error('未配置百度网盘 Cookie（BDUSS + STOKEN），无法自动转存下载');
+    }
+
+    task.stage = '打开网盘分享';
+    const res = await client.resolve(share.link, share.pwd);
+    if (res.need_pwd) throw new Error(res.error || '分享需要提取码，且帖子里的提取码无效');
+    const files = res.files || [];
+    if (!files.length) throw new Error('没能读取网盘文件列表（分享可能已失效）');
+    const target = pan.pickFile(files, 'flac');
+    if (!target) throw new Error('网盘里没有可下载的音频文件');
+    task.total = Number(target.size) || 0;
+    if (task.cancelled) throw new Error('已取消');
+
+    const savePath = String(settings.baiduSavePath || '/我的音乐/奇点音乐').replace(/\/+$/, '') || '/我的音乐/奇点音乐';
+    task.stage = '转存到网盘';
+    const tr = await client.transfer(res.shareid, res.uk, [target.fsId], savePath);
+    if (!tr.ok) throw new Error(tr.message || '转存失败');
+
+    task.stage = '获取下载直链';
+    let remote = `${savePath}/${target.name}`;
+    let dl = null;
+    try {
+      dl = await client.dlink(remote);
+    } catch (e) {
+      // 同名文件会以副本形式转存，按目录列表兜底找最新的那个
+      const listing = await client.listDir(savePath);
+      const cand =
+        listing.find((x) => x.server_filename === target.name) ||
+        listing.slice().sort((a, b) => (b.server_mtime || 0) - (a.server_mtime || 0))[0];
+      if (!cand) throw new Error(`转存后没在网盘里找到文件：${e.message || ''}`);
+      remote = cand.path;
+      dl = await client.dlink(remote);
+    }
+    if (dl.size) task.total = dl.size;
+
+    const ext = (String(target.name).match(/\.([A-Za-z0-9]{2,4})$/) || [, 'flac'])[1].toLowerCase();
+    if (!task.fileName) task.fileName = safeName(task.song, ext, '网盘原盘');
+    absFile = path.join(dir, task.fileName);
+    partFile = absFile + '.part';
+    task.partFile = partFile;
+
+    task.stage = '下载中';
+    let lastAt = 0;
+    let lastBytes = 0;
+    await client.download(dl.url, partFile, {
+      isCancelled: () => !!task.cancelled,
+      onProgress: (got, total) => {
+        task.received = got;
+        if (total) task.total = total;
+        const now = Date.now();
+        if (now - lastAt > THROTTLE_MS || got === task.total) {
+          lastAt = now;
+          lastBytes = got;
+        }
+      },
+    });
+    if (task.cancelled) throw new Error('已取消');
+
+    fs.renameSync(partFile, absFile);
+    const size = fs.statSync(absFile).size;
+    task.file = sub ? `${sub}/${task.fileName}` : task.fileName;
+    task.size = size;
+    task.received = size;
+    task.total = size;
+    task.status = 'done';
+    task.stage = '完成';
+    store.addDownload({
+      song: task.song,
+      quality: 'hires',
+      label: `${ext.toUpperCase()} 网盘原盘`,
+      requested: 'netdisk',
+      br: 0,
+      type: ext,
+      size,
+      file: task.file,
+      folderId: task.folderId || '',
+      folder: task.folder || '',
+      time: Date.now(),
+    });
+  } catch (e) {
+    try {
+      if (partFile && fs.existsSync(partFile)) fs.unlinkSync(partFile);
+    } catch {
+      /* ignore */
+    }
+    if (task.cancelled) {
+      task.status = 'cancelled';
+      task.stage = '已取消';
+      task.error = '';
+      return;
+    }
+    task.status = 'error';
+    task.stage = '失败';
+    task.error = e.message || String(e);
+  }
+}
+
 module.exports = {
   start,
+  startNetdisk,
   status,
   activeTasks,
   failedTasks,

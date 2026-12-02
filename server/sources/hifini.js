@@ -63,6 +63,8 @@ function baseSettings() {
     // 站点 2026-11 起上了滑块验证，脚本登录拿不到会话；
     // 允许直接粘浏览器里登录后的 Cookie，跳过登录步骤。
     cookie: String(s.hifiniCookie || '').trim(),
+    // 回帖解锁用的正文，默认一句客套话，可在设置里改成自己的习惯用语
+    replyText: String(s.hifiniReplyText || '感谢分享，辛苦了！').trim().slice(0, 120),
   };
 }
 
@@ -144,7 +146,7 @@ async function siteGet(cfg, path, opts = {}) {
   return res;
 }
 
-async function sitePost(cfg, path, form) {
+async function sitePost(cfg, path, form, referer) {
   const url = /^https?:/.test(path) ? path : cfg.base + '/' + String(path).replace(/^\/+/, '');
   const body = new URLSearchParams(form).toString();
   const res = await getText(url, {
@@ -154,7 +156,7 @@ async function sitePost(cfg, path, form) {
       'User-Agent': UA,
       'Content-Type': 'application/x-www-form-urlencoded',
       'X-Requested-With': 'XMLHttpRequest',
-      Referer: cfg.base + '/user-login.htm',
+      Referer: referer || cfg.base + '/user-login.htm',
       ...(cookieHeader() ? { Cookie: cookieHeader() } : {}),
     },
     timeout: 15000,
@@ -326,7 +328,8 @@ const netdiskCache = new Map(); // tid → { at, link, pwd }
 /** 从帖子正文里抠出百度网盘分享链接与提取码（帖子一般都写成「链接：… 提取码：abcd」） */
 function parseNetdisk(html) {
   const text = String(html || '');
-  const link = (text.match(/https?:\/\/pan\.baidu\.com\/(?:s\/[0-9A-Za-z_\-]+|share\/init\?surl=[0-9A-Za-z_\-]+)/) || [])[0] || '';
+  const link =
+    (text.match(/https?:\/\/pan\.baidu\.com\/(?:s\/[0-9A-Za-z_\-]+|share\/init\?surl=[0-9A-Za-z_\-]+)/) || [])[0] || '';
   let pwd = (text.match(/(?:提取码|提取碼|访问码|访问密码|密码)\s*[:：]?\s*([0-9A-Za-z]{4})/) || [])[1] || '';
   if (!pwd) {
     const p = text.match(/[?&]pwd=([0-9A-Za-z]{4})/);
@@ -335,26 +338,76 @@ function parseNetdisk(html) {
   return { link, pwd };
 }
 
+/** 帖子是否锁了「回复可见」 */
+function isLocked(html) {
+  return /隐藏内容，请回复后再查看|回复后(?:才)?可查看|reply-to-see/i.test(String(html || ''));
+}
+
 /**
- * 取帖子里挂的百度网盘地址。
- * 只负责「找到链接 + 提取码」，真正的下载要用户自己的网盘登录态，
- * 所以这里不代下，交由前端展示/复制，用户在自己网盘里取原文件。
+ * 回帖解锁隐藏内容（参考 HiFiNi-Music：POST /post-create-<tid>.htm）。
+ * 每次回帖会消耗站点金币，所以只在确实锁帖时调用一次。
  */
-async function getNetdisk(song) {
-  const tid = song?.extra?.tid || song?.id;
-  if (!tid) throw new Error('缺少音乐磁场帖子 id');
-  const hit = netdiskCache.get(String(tid));
-  if (hit && Date.now() - hit.at < 30 * 60 * 1000 && hit.link) {
-    return { link: hit.link, pwd: hit.pwd, tid: String(tid) };
-  }
+async function reply(tid, message) {
   const cfg = baseSettings();
   await login();
-  const res = await siteGet(cfg, `/thread-${tid}.htm`, { timeout: 15000 });
-  const html = res.text || '';
-  const { link, pwd } = parseNetdisk(html);
-  if (!link) throw new Error(`《${song?.name || '该曲'}》帖子里没有百度网盘链接`);
-  netdiskCache.set(String(tid), { at: Date.now(), link, pwd });
-  return { link, pwd, tid: String(tid) };
+  const text = message || cfg.replyText || '感谢分享，辛苦了！';
+  const res = await sitePost(
+    cfg,
+    `/post-create-${tid}.htm`,
+    { tid: String(tid), pid: '0', quoted_pid: '0', message: text, doctype: '1' },
+    `${cfg.base}/thread-${tid}.htm`
+  );
+  let data = null;
+  try {
+    data = JSON.parse(String(res.text || '').trim());
+  } catch {
+    return { ok: false, message: `回帖返回异常：${String(res.text || '').slice(0, 80)}` };
+  }
+  const code = String(data.code);
+  if (code === '0') return { ok: true, message: data.message || 'ok' };
+  return { ok: false, message: data.message || `回帖失败(${code})` };
+}
+
+/**
+ * 取帖子里挂的百度网盘地址与提取码。
+ * 帖子若是「回复可见」，先自动回一条再去抓，抓不到再回一次（站点有时要刷新才出内容）。
+ * 只负责拿到 link + 提取码，真正转存/下载交给 lib/pan.js。
+ */
+async function getNetdisk(song, opts = {}) {
+  const tid = song?.extra?.tid || song?.id;
+  if (!tid) throw new Error('缺少音乐磁场帖子 id');
+  const cfg = baseSettings();
+  const hit = netdiskCache.get(String(tid));
+  if (!opts.fresh && hit && Date.now() - hit.at < 30 * 60 * 1000 && hit.link) {
+    return { link: hit.link, pwd: hit.pwd, tid: String(tid), replied: hit.replied || false };
+  }
+  await login();
+
+  const load = async () => {
+    const res = await siteGet(cfg, `/thread-${tid}.htm`, { timeout: 15000 });
+    return String(res.text || '');
+  };
+
+  let html = await load();
+  if (/_guard\/html\.js/.test(html)) {
+    throw new Error('音乐磁场触发了滑块验证，请到「我的 → 音乐磁场」粘贴浏览器 Cookie');
+  }
+  let { link, pwd } = parseNetdisk(html);
+  let replied = false;
+
+  if (!link && (isLocked(html) || /回帖|回复/.test(html))) {
+    if (opts.autoReply === false) throw new Error('该帖需要回帖才能看到网盘链接（已关闭自动回帖）');
+    const r = await reply(tid, cfg.replyText);
+    replied = r.ok;
+    if (!r.ok && !/频繁|间隔|太快/.test(r.message || '')) {
+      throw new Error(`回帖解锁失败：${r.message}`);
+    }
+    html = await load();
+    ({ link, pwd } = parseNetdisk(html));
+  }
+  if (!link) throw new Error(`《${song?.name || '该曲'}》帖子里没有找到百度网盘链接`);
+  netdiskCache.set(String(tid), { at: Date.now(), link, pwd, replied });
+  return { link, pwd, tid: String(tid), replied };
 }
 
 /** 设置页「测试连接」用：强制重登一次，顺便报站点/账号 */
@@ -389,6 +442,7 @@ module.exports = {
   getPlayUrl,
   getLyric,
   getNetdisk,
+  reply,
   test,
   resetSession,
 };

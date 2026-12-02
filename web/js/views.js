@@ -149,34 +149,52 @@ const Views = (() => {
     }
   }
 
-  /** 音乐磁场帖子里的百度网盘原文件：解析出分享链接 + 提取码，交给用户自己取 */
+  /**
+   * 音乐磁场的高音质下载：后端自动回帖解锁 → 解析百度网盘 → 转存 → 下载原盘。
+   * 前端只负责发起任务 + 轮询进度，落盘和下载库由后端统一处理。
+   */
   function openNetdisk(song, anchor) {
-    const r = anchor ? anchor.getBoundingClientRect() : { left: 24, top: 240 };
-    U.toast("\u6B63\u5728\u89E3\u6790\u7F51\u76D8\u94FE\u63A5\u2026");
-    API.get("/api/netdisk", { source: song.source, id: song.id })
-      .then((d) => {
-        const pwd = d.pwd || "";
-        U.menu(r.left, Math.max(10, r.top - 8), [
-          {
-            label: pwd ? `\u6253\u5F00\u7F51\u76D8\uFF08\u63D0\u53D6\u7801 ${pwd}\uFF09` : "\u6253\u5F00\u7F51\u76D8\u94FE\u63A5",
-            icon: "#i-list",
-            onClick: () => {
-              if (pwd) copyText(pwd);
-              window.open(d.link, "_blank");
-              U.toast(pwd ? `\u63D0\u53D6\u7801 ${pwd} \u5DF2\u590D\u5236\uFF0C\u6253\u5F00\u540E\u7C98\u4E0A\u5373\u53EF` : "\u5DF2\u6253\u5F00\u7F51\u76D8");
-            },
-          },
-          {
-            label: "\u590D\u5236\u94FE\u63A5 + \u63D0\u53D6\u7801",
-            icon: "#i-download",
-            onClick: () => {
-              const txt = pwd ? `${d.link} \u63D0\u53D6\u7801\uFF1A${pwd}` : d.link;
-              U.toast(copyText(txt) ? "\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F" : "\u590D\u5236\u5931\u8D25\uFF0C\u8BF7\u624B\u52A8\u590D\u5236");
-            },
-          },
-        ]);
+    U.toast("\u6B63\u5728\u89E3\u6790\u5E16\u5B50\u4E0E\u7F51\u76D8\u2026");
+    API.send("/api/netdisk/download", {
+      song: { id: song.id, source: song.source, name: song.name, artist: song.artist, extra: song.extra },
+    })
+      .then((task) => {
+        if (!task || !task.id) throw new Error("\u4EFB\u52A1\u521B\u5EFA\u5931\u8D25");
+        pollNetdisk(task.id, song);
       })
-      .catch((e) => U.toast((e && e.message) || "\u7F51\u76D8\u89E3\u6790\u5931\u8D25"));
+      .catch((e) => U.toast((e && e.message) || "\u7F51\u76D8\u4E0B\u8F7D\u542F\u52A8\u5931\u8D25"));
+  }
+
+  function pollNetdisk(taskId, song) {
+    let lastStage = "";
+    let ticks = 0;
+    const timer = setInterval(async () => {
+      ticks++;
+      if (ticks > 400) {
+        clearInterval(timer);
+        return;
+      }
+      let t = null;
+      try {
+        const r = await API.get("/api/download/status", { id: taskId });
+        t = r && r.task;
+      } catch (_) {
+        return;
+      }
+      if (!t) return;
+      if (t.stage && t.stage !== lastStage) {
+        lastStage = t.stage;
+        U.toast(`${U.esc(song.name || "")} \xB7 ${t.stage}`);
+      }
+      if (t.status === "done") {
+        clearInterval(timer);
+        U.toast(`\u5DF2\u4E0B\u8F7D\uFF1A${song.name || ""}${t.label ? " \xB7 " + t.label : ""}`);
+        if (window.App && App.refreshDownloads) App.refreshDownloads();
+      } else if (t.status === "error" || t.status === "cancelled") {
+        clearInterval(timer);
+        U.toast(t.error || (t.status === "cancelled" ? "\u5DF2\u53D6\u6D88" : "\u4E0B\u8F7D\u5931\u8D25"));
+      }
+    }, 1500);
   }
 
   function bindSongList(container, songs, opts = {}) {
@@ -950,7 +968,37 @@ const Views = (() => {
                  placeholder="${boot.hifiniCookieMode ? "\u5DF2\u4FDD\u5B58 Cookie\uFF0C\u7559\u7A7A\u5219\u4E0D\u4FEE\u6539" : "\u6D4F\u89C8\u5668\u767B\u5F55\u540E\u590D\u5236 Cookie \u7C98\u5728\u8FD9\u91CC"}">
         </label>
         <p class="hf-note">\u7AD9\u70B9\u5DF2\u52A0\u6ED1\u5757\u9A8C\u8BC1\uFF0C\u8D26\u53F7\u5BC6\u7801\u767B\u5F55\u4F1A\u88AB\u62E6\uFF1B\u5728\u6D4F\u89C8\u5668\u767B\u5F55 www.hifini.com.cn \u540E\uFF0C\u590D\u5236\u6574\u6761 Cookie \u7C98\u5728\u4E0A\u9762\uFF0C\u641C\u7D22\u5C31\u80FD\u7528\u3002</p>
-        <p class="hf-note">\u53EA\u5728\u641C\u7D22\u548C\u8BD5\u542C\u65F6\u767B\u5F55\u8BBA\u575B\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u56DE\u5E16\u3001\u4E0D\u4F1A\u6D88\u8017\u91D1\u5E01\uFF0C\u4E5F\u4E0D\u78B0\u767E\u5EA6\u7F51\u76D8\u3002\u5BC6\u7801\u4FDD\u5B58\u5728\u672C\u673A library.json\u3002</p>
+        <p class="hf-note">\u94FE\u63A5\u88AB\u300C\u56DE\u590D\u53EF\u89C1\u300D\u9501\u4F4F\u65F6\uFF0C\u4F1A\u81EA\u52A8\u56DE\u4E00\u5E16\u89E3\u9501\uFF08\u6D88\u8017\u8BBA\u575B\u91D1\u5E01\uFF09\uFF0C\u4E0D\u4F1A\u5237\u5C4F\u3002</p>
+      </section>
+
+      <section class="hf-card">
+        <div class="hf-head">
+          <span class="hf-dot ${st.baiduCookie ? "is-on" : ""}"></span>
+          <div>
+            <div class="hf-title">\u767E\u5EA6\u7F51\u76D8\uFF08\u9AD8\u97F3\u8D28\u539F\u76D8\uFF09</div>
+            <div class="hf-sub">\u56DE\u5E16\u89E3\u9501\u540E\u81EA\u52A8\u8F6C\u5B58\u5230\u4F60\u7684\u7F51\u76D8\u5E76\u4E0B\u8F7D FLAC</div>
+          </div>
+        </div>
+        <label class="hf-field">
+          <span>Cookie\uFF08BDUSS + STOKEN\uFF09</span>
+          <input class="hf-input" id="hf-baidu" type="text" inputmode="text" autocomplete="off"
+                 placeholder="${st.baiduCookie ? "\u5DF2\u4FDD\u5B58\uFF0C\u7559\u7A7A\u5219\u4E0D\u4FEE\u6539" : "pan.baidu.com \u767B\u5F55\u540E\u590D\u5236\u6574\u6761 Cookie"}">
+        </label>
+        <label class="hf-field">
+          <span>\u8F6C\u5B58\u76EE\u5F55</span>
+          <input class="hf-input" id="hf-panpath" type="text" autocomplete="off"
+                 value="${U.esc(st.baiduSavePath || "/\u6211\u7684\u97F3\u4E50/\u5947\u70B9\u97F3\u4E50")}" placeholder="/\u6211\u7684\u97F3\u4E50/\u5947\u70B9\u97F3\u4E50">
+        </label>
+        <label class="hf-field">
+          <span>\u56DE\u5E16\u5185\u5BB9</span>
+          <input class="hf-input" id="hf-reply" type="text" autocomplete="off"
+                 value="${U.esc(st.hifiniReplyText || "\u611F\u8C22\u5206\u4EAB\uFF0C\u8F9B\u82E6\u4E86\uFF01")}" placeholder="\u611F\u8C22\u5206\u4EAB\uFF0C\u8F9B\u82E6\u4E86\uFF01">
+        </label>
+        <div class="hf-foot">
+          <button class="hf-btn" id="hf-baidu-save">\u4FDD\u5B58\u5E76\u68C0\u67E5\u7F51\u76D8</button>
+          <span class="hf-status" id="hf-baidu-status">${st.baiduCookie ? "\u5DF2\u914D\u7F6E" : "\u672A\u914D\u7F6E"}</span>
+        </div>
+        <p class="hf-note">\u5FC5\u987B\u662F\u6574\u6761 cookie\uFF08\u542B BDUSS \u4E0E STOKEN\uFF09\uFF1B\u53EA\u586B BDUSS \u80FD\u901A\u8FC7\u767B\u5F55\u68C0\u67E5\uFF0C\u4F46\u8F6C\u5B58\u4F1A\u88AB\u62D2\u3002\u8F6C\u5B58\u540E\u6587\u4EF6\u4F1A\u7559\u5728\u4F60\u81EA\u5DF1\u7684\u7F51\u76D8\u76EE\u5F55\u91CC\u3002</p>
       </section>`;
     const statusEl = document.getElementById("hf-status");
     const btn = document.getElementById("hf-save");
@@ -962,6 +1010,37 @@ const Views = (() => {
     };
     onContent("click", async (e) => {
       var _a, _b, _c;
+      if (e.target.closest("#hf-baidu-save")) {
+        const bStatus = document.getElementById("hf-baidu-status");
+        const bBtn = document.getElementById("hf-baidu-save");
+        const bSay = (text, ok) => {
+          if (!bStatus) return;
+          bStatus.textContent = text;
+          bStatus.classList.toggle("is-ok", !!ok);
+          bStatus.classList.toggle("is-err", ok === false);
+        };
+        const cookie = String((document.getElementById("hf-baidu") || {}).value || "").trim();
+        const savePath = String((document.getElementById("hf-panpath") || {}).value || "").trim();
+        const replyText = String((document.getElementById("hf-reply") || {}).value || "").trim();
+        if (!cookie && !st.baiduCookie) return bSay("\u5148\u7C98\u4E00\u6761\u767E\u5EA6\u7F51\u76D8 Cookie", false);
+        bBtn.disabled = true;
+        bSay("\u4FDD\u5B58\u5E76\u68C0\u67E5\u4E2D\u2026");
+        try {
+          const patch = { baiduSavePath: savePath || "/\u6211\u7684\u97F3\u4E50/\u5947\u70B9\u97F3\u4E50" };
+          if (cookie) patch.baiduCookie = cookie;
+          if (replyText) patch.hifiniReplyText = replyText;
+          await API.settings(patch);
+          const r = await API.send("/api/netdisk/check", {});
+          if (!r || !r.ok) throw new Error("\u7F51\u76D8\u68C0\u67E5\u672A\u901A\u8FC7");
+          bSay("\u7F51\u76D8\u5DF2\u8FDE\u63A5\uFF08uk " + String(r.uk).slice(0, 4) + "\u2026\uFF09", true);
+          U.toast("\u767E\u5EA6\u7F51\u76D8\u5DF2\u8FDE\u63A5");
+        } catch (err) {
+          bSay(err.message || "\u7F51\u76D8\u8FDE\u63A5\u5931\u8D25", false);
+        } finally {
+          bBtn.disabled = false;
+        }
+        return;
+      }
       if (!e.target.closest("#hf-save")) return;
       const url = String(((_a = document.getElementById("hf-url")) == null ? void 0 : _a.value) || "").trim();
       const user = String(((_b = document.getElementById("hf-user")) == null ? void 0 : _b.value) || "").trim();

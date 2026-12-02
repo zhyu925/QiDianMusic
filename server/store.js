@@ -34,6 +34,12 @@ const DEFAULTS = {
     hifiniPass: '',
     // 站点加滑块验证后脚本登录过不去，这里存浏览器登录后的 Cookie，优先用它
     hifiniCookie: '',
+    // 锁帖「回复可见」时自动回帖的正文（一次回帖会消耗站点金币）
+    hifiniReplyText: '感谢分享，辛苦了！',
+    // 百度网盘：整条 cookie（BDUSS + STOKEN）才能转存 / 取直链
+    baiduCookie: '',
+    // 转存目标目录（自己网盘里的路径）
+    baiduSavePath: '/我的音乐/奇点音乐',
   },
   liked: [],
   playlists: [

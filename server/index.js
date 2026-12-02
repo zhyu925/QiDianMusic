@@ -611,6 +611,27 @@ async function route(req, res) {
     return json(res, { task: downloads.status(q.get('id')) });
   }
 
+  // 音乐磁场：帖子 → 自动回帖解锁 → 百度网盘 → 转存 → 下载原盘
+  if (p === '/api/netdisk/download' && method === 'POST') {
+    const body = await readBody(req);
+    const song = body.song || {};
+    if (song.source !== 'hifini' || !song.id) return fail(res, '只有音乐磁场的歌支持网盘原盘下载', 400);
+    return json(res, downloads.startNetdisk(song, body.folderId));
+  }
+
+  // 百度网盘设置检查：给设置页「测试」用
+  if (p === '/api/netdisk/check' && method === 'POST') {
+    const settings = store.getState()?.settings || {};
+    try {
+      const pan = require('./lib/pan');
+      const client = pan.create(settings);
+      const info = await client.check();
+      return json(res, { ok: true, uk: info.uk, space: '' });
+    } catch (e) {
+      return fail(res, e.message || '百度网盘连接失败', 400);
+    }
+  }
+
   if (p === '/api/download/cancel' && method === 'POST') {
     const body = await readBody(req);
     if (!body.id) return fail(res, '缺少 id', 400);
@@ -723,8 +744,14 @@ async function route(req, res) {
         .replace(/[\r\n]+/g, ' ')
         .trim();
     }
+    if (body && typeof body.baiduCookie === 'string') {
+      // 百度网盘要整条 cookie（BDUSS + STOKEN），同样只留 name=value; 形式
+      body.baiduCookie = body.baiduCookie
+        .replace(/^\s*cookie\s*:\s*/i, '')
+        .replace(/[\r\n]+/g, ' ')
+        .trim();
+    }
     const settings = store.updateSettings(body || {});
-    // 站点 / 账号改了，旧的登录态必须丢掉，否则测的还是上一组凭据
     if (Object.prototype.hasOwnProperty.call(body || {}, 'hifiniUser') ||
         Object.prototype.hasOwnProperty.call(body || {}, 'hifiniPass') ||
         Object.prototype.hasOwnProperty.call(body || {}, 'hifiniCookie') ||
