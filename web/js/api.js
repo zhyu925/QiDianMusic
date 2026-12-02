@@ -135,6 +135,9 @@ const API = (() => {
     clearSearchHistory: () => del('/api/search/history', {}),
     settings: (patch) => send('/api/settings', patch),
     hifiniTest: () => send('/api/hifini/test', {}),
+    // 音乐磁场原盘：自动回帖解锁 + 百度网盘转存下载
+    netdiskDownload: (song) => send('/api/netdisk/download', { song }),
+    netdiskCheck: () => send('/api/netdisk/check', {}),
 
     /* 增强音源（洛雪脚本，只做取流兜底） */
     lxSources: () => get('/api/lx'),

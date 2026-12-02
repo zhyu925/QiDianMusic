@@ -155,9 +155,7 @@ const Views = (() => {
    */
   function openNetdisk(song, anchor) {
     U.toast("\u6B63\u5728\u89E3\u6790\u5E16\u5B50\u4E0E\u7F51\u76D8\u2026");
-    API.send("/api/netdisk/download", {
-      song: { id: song.id, source: song.source, name: song.name, artist: song.artist, extra: song.extra },
-    })
+    API.netdiskDownload({ id: song.id, source: song.source, name: song.name, artist: song.artist, extra: song.extra })
       .then((task) => {
         if (!task || !task.id) throw new Error("\u4EFB\u52A1\u521B\u5EFA\u5931\u8D25");
         pollNetdisk(task.id, song);
@@ -1030,7 +1028,7 @@ const Views = (() => {
           if (cookie) patch.baiduCookie = cookie;
           if (replyText) patch.hifiniReplyText = replyText;
           await API.settings(patch);
-          const r = await API.send("/api/netdisk/check", {});
+          const r = await API.netdiskCheck();
           if (!r || !r.ok) throw new Error("\u7F51\u76D8\u68C0\u67E5\u672A\u901A\u8FC7");
           bSay("\u7F51\u76D8\u5DF2\u8FDE\u63A5\uFF08uk " + String(r.uk).slice(0, 4) + "\u2026\uFF09", true);
           U.toast("\u767E\u5EA6\u7F51\u76D8\u5DF2\u8FDE\u63A5");
