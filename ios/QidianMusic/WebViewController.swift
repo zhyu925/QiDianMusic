@@ -65,7 +65,18 @@ final class WebViewController: UIViewController {
 
     override var prefersStatusBarHidden: Bool { false }
 
-    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+    /// true = 深色状态栏文字（浅色皮肤），false = 白色文字（深色皮肤）
+    private var statusBarLight = false
+
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        if statusBarLight {
+            return .lightContent
+        }
+        if #available(iOS 13.0, *) {
+            return .darkContent
+        }
+        return .default
+    }
 
     private func showFatal(_ message: String) {
         fatalLabel.text = message
@@ -117,6 +128,10 @@ extension WebViewController: WKScriptMessageHandler {
             if let uri = dict["uri"] as? String {
                 downloads.delete(uri: uri)
             }
+        case "appearance":
+            // 页面切深浅色时同步状态栏；浅色界面用深色字，避免白字压在浅底上看不见
+            statusBarLight = (dict["mode"] as? String) != "light"
+            setNeedsStatusBarAppearanceUpdate()
         default:
             break
         }

@@ -50,7 +50,7 @@
 		<string>audio</string>
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
-	<false/>
+	<true/>
 	<key>UIStatusBarStyle</key>
 	<string>UIStatusBarStyleLightContent</string>
 	<key>NSAppTransportSecurity</key>
@@ -64,4 +64,5 @@
 	<false/>
 </dict>
 </plist>
+
 

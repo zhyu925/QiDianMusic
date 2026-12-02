@@ -52,6 +52,9 @@ enum BridgeScript {
         },
         deleteDownload: function (uri) {
           try { handlers.native.postMessage({ cmd: 'delete', uri: String(uri || '') }); } catch (e) { /* 忽略 */ }
+        },
+        setAppearance: function (mode) {
+          try { handlers.native.postMessage({ cmd: 'appearance', mode: String(mode || '') }); } catch (e) { /* 忽略 */ }
         }
       };
 
