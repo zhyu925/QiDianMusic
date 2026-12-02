@@ -98,6 +98,12 @@ const App = (() => {
     const gear = document.getElementById('btn-settings');
     if (gear) gear.title = mode === 'dark' ? '切换到浅色皮肤' : '切换到深色皮肤';
     API.settings({ theme: mode }).catch(() => {});
+    // 安卓原生状态栏 / 导航栏跟着皮肤走，避免浅色界面顶着一条深色状态栏
+    try {
+      if (window.QidianNative && window.QidianNative.setAppearance) {
+        window.QidianNative.setAppearance(mode);
+      }
+    } catch (e) {}
   }
 
   /* ------------------------------ 侧边栏歌单 ------------------------------ */

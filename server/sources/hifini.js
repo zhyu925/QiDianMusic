@@ -14,6 +14,20 @@ const store = require('../store');
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
+/**
+ * 站点的 guard Cookie 是和下发时的 UA 绑在一起的：拿 Edge 158 登录来的 Cookie
+ * 用 Chrome 131 的 UA 去请求，会立刻退回滑块页（54 字节）。所以这里保留一串
+ * 常见版本号，先试设置里记录的 UA，不行就挨个换，试通了记下来复用。
+ */
+const UA_POOL = [
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0',
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Edg/150.0.0.0',
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36',
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+];
+
 const SEARCH_TIMEOUT = 11000;
 const LOGIN_TTL = 30 * 60 * 1000;
 
@@ -63,6 +77,8 @@ function baseSettings() {
     // 站点 2026-11 起上了滑块验证，脚本登录拿不到会话；
     // 允许直接粘浏览器里登录后的 Cookie，跳过登录步骤。
     cookie: String(s.hifiniCookie || '').trim(),
+    // 记住和 Cookie 配套的 UA，换 UA 会被站点打回滑块页
+    ua: String(s.hifiniUA || '').trim(),
     // 回帖解锁用的正文，默认一句客套话，可在设置里改成自己的习惯用语
     replyText: String(s.hifiniReplyText || '感谢分享，辛苦了！').trim().slice(0, 120),
   };
@@ -130,10 +146,11 @@ function guardret(guard) {
 }
 
 async function siteGet(cfg, path, opts = {}) {
+  const ua = (session && session.ua) || UA;
   const url = /^https?:/.test(path) ? path : cfg.base + '/' + String(path).replace(/^\/+/, '');
   const res = await getText(url, {
     headers: {
-      'User-Agent': UA,
+      'User-Agent': ua,
       Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
       'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
       Referer: cfg.base + '/',
@@ -147,13 +164,14 @@ async function siteGet(cfg, path, opts = {}) {
 }
 
 async function sitePost(cfg, path, form, referer) {
+  const ua = (session && session.ua) || UA;
   const url = /^https?:/.test(path) ? path : cfg.base + '/' + String(path).replace(/^\/+/, '');
   const body = new URLSearchParams(form).toString();
   const res = await getText(url, {
     method: 'POST',
     body,
     headers: {
-      'User-Agent': UA,
+      'User-Agent': ua,
       'Content-Type': 'application/x-www-form-urlencoded',
       'X-Requested-With': 'XMLHttpRequest',
       Referer: referer || cfg.base + '/user-login.htm',
@@ -165,6 +183,34 @@ async function sitePost(cfg, path, form, referer) {
   return res;
 }
 
+function uaCandidates(cfg) {
+  return [...new Set([cfg.ua, ...UA_POOL, UA].filter(Boolean))];
+}
+
+/**
+ * 依次换 UA 重试，直到 ok(html) 为真。
+ * 站点的 guard Cookie 和下发时的 UA 绑定，换对了就把 UA 记进设置，后面都复用它。
+ */
+async function siteGetAuto(cfg, path, ok, opts = {}) {
+  let last = null;
+  for (const ua of uaCandidates(cfg)) {
+    if (session) session.ua = ua;
+    const res = await siteGet(cfg, path, opts);
+    last = res;
+    if (ok(res.text || '', res)) {
+      if (ua !== cfg.ua) {
+        try {
+          store.updateSettings({ hifiniUA: ua });
+        } catch {
+          /* 记不住也不影响本次请求 */
+        }
+      }
+      return res;
+    }
+  }
+  return last;
+}
+
 async function login(force = false) {
   const cfg = baseSettings();
   const key = sessionKey(cfg);
@@ -172,12 +218,12 @@ async function login(force = false) {
 
   // 优先走 Cookie：站点加了滑块验证，脚本登录会停在验证页
   if (cfg.cookie) {
-    session = { key, base: cfg.base, cookies: new Map(), raw: cfg.cookie, at: Date.now() };
+    session = { key, base: cfg.base, cookies: new Map(), raw: cfg.cookie, ua: cfg.ua || '', at: Date.now() };
     return session;
   }
 
   if (!cfg.user || !cfg.pass) throw new Error('音乐磁场未配置：我的 → 音乐磁场，填 Cookie 或账号密码');
-  session = { key, base: cfg.base, cookies: new Map(), at: 0 };
+  session = { key, base: cfg.base, cookies: new Map(), ua: cfg.ua || '', at: 0 };
   const home = await siteGet(cfg, '/');
   // 站点偶尔会下发 guard cookie，补上它要求的 guardret 才放行后续请求
   const guard = session.cookies.get('guard');
@@ -209,7 +255,9 @@ async function login(force = false) {
 async function search(keyword, limit = 10) {
   const cfg = baseSettings();
   await login();
-  let page = await siteGet(cfg, `/?search-${encodeURIComponent(keyword)}-1.htm`);
+  const url = `/?search-${encodeURIComponent(keyword)}-1.htm`;
+  const hasBlocks = (html) => (html.match(/<li class="media thread[\s\S]*?<\/li>/g) || []).length > 0;
+  let page = await siteGetAuto(cfg, url, hasBlocks);
   if (page.status === 403 || page.status === 503) throw new Error('音乐磁场拒绝了搜索请求');
   let html = page.text || '';
   let blocks = html.match(/<li class="media thread[\s\S]*?<\/li>/g) || [];
@@ -217,7 +265,7 @@ async function search(keyword, limit = 10) {
   if (!blocks.length && /user-login\.htm/.test(html) && !/退出/.test(html)) {
     if (cfg.cookie) throw new Error('音乐磁场 Cookie 已失效，请重新从浏览器复制');
     await login(true);
-    page = await siteGet(cfg, `/?search-${encodeURIComponent(keyword)}-1.htm`);
+    page = await siteGetAuto(cfg, url, hasBlocks);
     html = page.text || '';
     blocks = html.match(/<li class="media thread[\s\S]*?<\/li>/g) || [];
   }
@@ -294,7 +342,9 @@ async function getPlayUrl(song) {
   }
   const cfg = baseSettings();
   await login();
-  const res = await siteGet(cfg, `/thread-${tid}.htm`, { timeout: 15000 });
+  const res = await siteGetAuto(cfg, `/thread-${tid}.htm`, (html) => !/_guard\/html\.js/.test(html), {
+    timeout: 15000,
+  });
   const url = pickAudioUrl(res.text || '');
   if (!url) throw new Error(`《${song?.name || '该曲'}》帖子没有内嵌试听音源`);
   const type = typeOf(url);
@@ -327,9 +377,25 @@ const netdiskCache = new Map(); // tid → { at, link, pwd }
 
 /** 从帖子正文里抠出百度网盘分享链接与提取码（帖子一般都写成「链接：… 提取码：abcd」） */
 function parseNetdisk(html) {
-  const text = String(html || '');
-  const link =
-    (text.match(/https?:\/\/pan\.baidu\.com\/(?:s\/[0-9A-Za-z_\-]+|share\/init\?surl=[0-9A-Za-z_\-]+)/) || [])[0] || '';
+  // 页面里有多条百度链接：导航栏里那条「APP 下载」链接经常被注释掉，
+  // 直接取第一个匹配就会拿到注释里的旧链接（提取码对不上）。先去掉注释再取。
+  const text = String(html || '').replace(/<!--[\s\S]*?-->/g, '');
+  const links = text.match(/https?:\/\/pan\.baidu\.com\/(?:s\/[0-9A-Za-z_\-]+|share\/init\?surl=[0-9A-Za-z_\-]+)/g) || [];
+  // 优先选正文里紧挨着「提取码」的那条
+  let link = '';
+  if (links.length) {
+    const pwdAt = text.search(/提取码|提取碼|访问码|访问密码/);
+    if (pwdAt > 0) {
+      let best = -1;
+      for (const l of links) {
+        const at = text.indexOf(l);
+        if (at > 0 && Math.abs(at - pwdAt) < (best < 0 ? Infinity : Math.abs(best - pwdAt))) best = at;
+      }
+      link = best > 0 ? text.slice(best).match(/^https?:\/\/pan\.baidu\.com\/[^\s"'<]+/)[0] : links[0];
+    } else {
+      link = links[0];
+    }
+  }
   let pwd = (text.match(/(?:提取码|提取碼|访问码|访问密码|密码)\s*[:：]?\s*([0-9A-Za-z]{4})/) || [])[1] || '';
   if (!pwd) {
     const p = text.match(/[?&]pwd=([0-9A-Za-z]{4})/);
@@ -384,7 +450,9 @@ async function getNetdisk(song, opts = {}) {
   await login();
 
   const load = async () => {
-    const res = await siteGet(cfg, `/thread-${tid}.htm`, { timeout: 15000 });
+    const res = await siteGetAuto(cfg, `/thread-${tid}.htm`, (html) => !/_guard\/html\.js/.test(html), {
+      timeout: 15000,
+    });
     return String(res.text || '');
   };
 
@@ -415,7 +483,7 @@ async function test() {
   const cfg = baseSettings();
   if (cfg.cookie) {
     await login(true);
-    const res = await siteGet(cfg, '/');
+    const res = await siteGetAuto(cfg, '/', (html) => !/_guard\/html\.js/.test(html));
     const html = res.text || '';
     if (res.status >= 400) throw new Error(`音乐磁场站点无响应（HTTP ${res.status}）`);
     if (/_guard\/html\.js/.test(html)) throw new Error('Cookie 无效或已过期（站点仍要求滑块验证）');

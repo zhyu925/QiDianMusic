@@ -34,6 +34,8 @@ const DEFAULTS = {
     hifiniPass: '',
     // 站点加滑块验证后脚本登录过不去，这里存浏览器登录后的 Cookie，优先用它
     hifiniCookie: '',
+    // 和 Cookie 配套的浏览器 UA：站点的 guard Cookie 与 UA 绑定，换 UA 会被打回滑块页
+    hifiniUA: '',
     // 锁帖「回复可见」时自动回帖的正文（一次回帖会消耗站点金币）
     hifiniReplyText: '感谢分享，辛苦了！',
     // 百度网盘：整条 cookie（BDUSS + STOKEN）才能转存 / 取直链
@@ -373,3 +375,4 @@ module.exports = {
   removeDownload,
   updateDownloads,
 };
+
