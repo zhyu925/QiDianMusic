@@ -138,6 +138,9 @@ const API = (() => {
     // 音乐磁场原盘：自动回帖解锁 + 百度网盘转存下载
     netdiskDownload: (song) => send('/api/netdisk/download', { song }),
     netdiskCheck: () => send('/api/netdisk/check', {}),
+    // 扫码登录：start 拿二维码，poll 等手机确认（成功后后端自己存 cookie）
+    netdiskQrStart: () => send('/api/netdisk/qr/start', {}),
+    netdiskQrPoll: () => get('/api/netdisk/qr/poll'),
 
     /* 增强音源（洛雪脚本，只做取流兜底） */
     lxSources: () => get('/api/lx'),

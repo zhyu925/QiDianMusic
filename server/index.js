@@ -619,6 +619,51 @@ async function route(req, res) {
     return json(res, downloads.startNetdisk(song, body.folderId));
   }
 
+  // 百度网盘扫码登录：start → image（二维码）→ poll（等待确认，成功后自动落库）
+  if (p === '/api/netdisk/qr/start' && method === 'POST') {
+    try {
+      const panQr = require('./lib/pan-qr');
+      await panQr.start();
+      return json(res, { ok: true });
+    } catch (e) {
+      return fail(res, e.message || '二维码获取失败', 400);
+    }
+  }
+
+  if (p === '/api/netdisk/qr/image') {
+    try {
+      const panQr = require('./lib/pan-qr');
+      const { data, type } = await panQr.image();
+      res.writeHead(200, {
+        'Content-Type': type,
+        'Content-Length': data.length,
+        'Cache-Control': 'no-store',
+      });
+      return res.end(data);
+    } catch (e) {
+      return fail(res, e.message || '二维码图片获取失败', 400);
+    }
+  }
+
+  if (p === '/api/netdisk/qr/poll') {
+    let snap = null;
+    try {
+      const panQr = require('./lib/pan-qr');
+      snap = panQr.poll();
+      if (snap.status === 'ok') {
+        // 扫码成功：整条 cookie 直接写进设置，下次启动不用再扫
+        const cookie = panQr.takeCookie();
+        if (cookie) {
+          store.updateSettings({ baiduCookie: cookie });
+          return json(res, { ...snap, saved: true });
+        }
+      }
+      return json(res, snap);
+    } catch (e) {
+      return fail(res, e.message || '扫码状态获取失败', 400);
+    }
+  }
+
   // 百度网盘设置检查：给设置页「测试」用
   if (p === '/api/netdisk/check' && method === 'POST') {
     const settings = store.getState()?.settings || {};

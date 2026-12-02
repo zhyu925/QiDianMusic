@@ -919,6 +919,66 @@ const Views = (() => {
   function fenLabel(id) {
     return { max: "\u6700\u9AD8", hires: "Hi-Res", lossless: "\u65E0\u635F", high: "\u9AD8\u54C1", standard: "\u6807\u51C6" }[id] || "\u6700\u9AD8";
   }
+  let qrTimer = null;
+  let qrTicks = 0;
+  function stopQrPoll() {
+    if (qrTimer) clearInterval(qrTimer);
+    qrTimer = null;
+    qrTicks = 0;
+  }
+
+  /** 弹出二维码并轮询：扫完自动把整条 cookie 存进设置，不用手抄 */
+  async function startBaiduQr() {
+    const box = document.getElementById("hf-qr-box");
+    const img = document.getElementById("hf-qr-img");
+    const tip = document.getElementById("hf-qr-tip");
+    const bStatus = document.getElementById("hf-baidu-status");
+    if (!box || !img) return;
+    stopQrPoll();
+    tip.textContent = "\u6B63\u5728\u83B7\u53D6\u4E8C\u7EF4\u7801\u2026";
+    box.hidden = false;
+    try {
+      await API.netdiskQrStart();
+    } catch (e) {
+      tip.textContent = (e && e.message) || "\u4E8C\u7EF4\u7801\u83B7\u53D6\u5931\u8D25";
+      return;
+    }
+    img.src = "/api/netdisk/qr/image?t=" + Date.now();
+    tip.textContent = "\u7528\u767E\u5EA6\u7F51\u76D8 App \u626B\u7801\uFF0C\u624B\u673A\u786E\u8BA4\u540E\u81EA\u52A8\u4FDD\u5B58";
+    qrTimer = setInterval(async () => {
+      qrTicks++;
+      if (qrTicks > 200) {
+        stopQrPoll();
+        tip.textContent = "\u4E8C\u7EF4\u7801\u5DF2\u8FC7\u671F\uFF0C\u70B9\u4E0A\u9762\u6309\u94AE\u91CD\u65B0\u83B7\u53D6";
+        return;
+      }
+      let s = null;
+      try {
+        s = await API.netdiskQrPoll();
+      } catch (_) {
+        return;
+      }
+      if (!s) return;
+      if (s.status === "scanned") tip.textContent = "\u5DF2\u626B\u7801\uFF0C\u8BF7\u5728\u624B\u673A\u4E0A\u786E\u8BA4";
+      if (s.status === "ok" && s.saved) {
+        stopQrPoll();
+        box.hidden = true;
+        if (bStatus) {
+          bStatus.textContent = "\u5DF2\u626B\u7801\u767B\u5F55\uFF0C\u767B\u5F55\u6001\u5DF2\u4FDD\u5B58";
+          bStatus.classList.add("is-ok");
+        }
+        const c = document.getElementById("hf-baidu");
+        if (c) c.placeholder = "\u5DF2\u4FDD\u5B58\uFF0C\u7559\u7A7A\u5219\u4E0D\u4FEE\u6539";
+        window.APP_BOOT = window.APP_BOOT || {};
+        window.APP_BOOT.settings = Object.assign({}, window.APP_BOOT.settings || {}, { baiduCookie: "1" });
+        U.toast("\u767E\u5EA6\u7F51\u76D8\u5DF2\u767B\u5F55");
+      } else if (s.status === "expired" || s.status === "fail") {
+        stopQrPoll();
+        tip.textContent = s.error || "\u4E8C\u7EF4\u7801\u5931\u6548\uFF0C\u8BF7\u91CD\u65B0\u83B7\u53D6";
+      }
+    }, 2000);
+  }
+
   async function hifiniPage() {
     let boot = window.APP_BOOT || {};
     try {
@@ -994,7 +1054,12 @@ const Views = (() => {
         </label>
         <div class="hf-foot">
           <button class="hf-btn" id="hf-baidu-save">\u4FDD\u5B58\u5E76\u68C0\u67E5\u7F51\u76D8</button>
+          <button class="hf-btn hf-btn-ghost" id="hf-qr-start">\u626B\u7801\u767B\u5F55\u7F51\u76D8</button>
           <span class="hf-status" id="hf-baidu-status">${st.baiduCookie ? "\u5DF2\u914D\u7F6E" : "\u672A\u914D\u7F6E"}</span>
+        </div>
+        <div class="hf-qr-box" id="hf-qr-box" hidden>
+          <img id="hf-qr-img" alt="\u767E\u5EA6\u7F51\u76D8\u4E8C\u7EF4\u7801" />
+          <p class="hf-note" id="hf-qr-tip">\u7528\u767E\u5EA6\u7F51\u76D8 App \u626B\u4E00\u4E0B\uFF0C\u624B\u673A\u786E\u8BA4\u540E\u81EA\u52A8\u4FDD\u5B58\u767B\u5F55\u6001</p>
         </div>
         <p class="hf-note">\u5FC5\u987B\u662F\u6574\u6761 cookie\uFF08\u542B BDUSS \u4E0E STOKEN\uFF09\uFF1B\u53EA\u586B BDUSS \u80FD\u901A\u8FC7\u767B\u5F55\u68C0\u67E5\uFF0C\u4F46\u8F6C\u5B58\u4F1A\u88AB\u62D2\u3002\u8F6C\u5B58\u540E\u6587\u4EF6\u4F1A\u7559\u5728\u4F60\u81EA\u5DF1\u7684\u7F51\u76D8\u76EE\u5F55\u91CC\u3002</p>
       </section>`;
@@ -1039,6 +1104,7 @@ const Views = (() => {
         }
         return;
       }
+      if (e.target.closest("#hf-qr-start")) return startBaiduQr();
       if (!e.target.closest("#hf-save")) return;
       const url = String(((_a = document.getElementById("hf-url")) == null ? void 0 : _a.value) || "").trim();
       const user = String(((_b = document.getElementById("hf-user")) == null ? void 0 : _b.value) || "").trim();
