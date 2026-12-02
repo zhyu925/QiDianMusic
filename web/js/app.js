@@ -809,7 +809,11 @@ const App = (() => {
     try {
       data = await API.bootstrap();
     } catch (e) {
-      content.innerHTML = `<div class="empty">${U.icon('#i-globe')}<div>无法连接本地服务：${U.esc(e.message)}</div></div>`;
+      // 真机排障用：把构建号、页面地址和内核状态一并显示，截图就能定位
+      const build = window.QIDIAN_BUILD || 'dev';
+      const engine = typeof window.QidianEngine === 'undefined' ? 'no-engine' : 'engine';
+      const host = (typeof location !== 'undefined' ? location.origin : '?');
+      content.innerHTML = `<div class="empty">${U.icon('#i-globe')}<div>无法连接本地服务：${U.esc(e.message)}<br><span style="opacity:.6;font-size:12px">build ${U.esc(build)} · ${U.esc(host)} · ${engine}</span></div></div>`;
       return;
     }
     window.APP_BOOT = data;

@@ -53,9 +53,13 @@ function main() {
   copyDir(path.join(ROOT, 'web'), OUT_WEB);
 
   // 设备形态：平板 UI（触屏适配层 + 桌面式布局）
+  // 同时写入构建标识，页面启动失败时能直接看出装的是哪一包
+  const build = (process.env.GITHUB_SHA || process.env.QIDIAN_BUILD || 'dev').slice(0, 7);
   fs.writeFileSync(
     path.join(OUT_WEB, 'mode.js'),
-    "/* 平板版设备标记：iOS 构建写入 */\nwindow.QIDIAN_DEVICE_MODE = 'pad';\n",
+    "/* 平板版设备标记：iOS 构建写入 */\n"
+      + "window.QIDIAN_DEVICE_MODE = 'pad';\n"
+      + `window.QIDIAN_BUILD = '${build}';\n`,
     'utf8'
   );
 
