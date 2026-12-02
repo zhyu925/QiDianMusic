@@ -15,7 +15,6 @@
 
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const store = require('../store');
 const sources = require('../sources');
 
@@ -80,11 +79,12 @@ function save() {
 }
 
 function sigOf(songs) {
-  return crypto
-    .createHash('sha1')
-    .update(songs.map((s) => `${s.id}|${s.name}`).join('\n'))
-    .digest('hex')
-    .slice(0, 16);
+  // 不用 crypto：安卓/iOS 的内核里 createHash 只实现了 md5，
+  // 这里只需要一个稳定的短签名，自己算 djb2 就够了
+  const raw = songs.map((s) => `${s.id}|${s.name}`).join('\n');
+  let h = 5381;
+  for (let i = 0; i < raw.length; i++) h = ((h << 5) + h + raw.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
 }
 
 function isMissing(song) {
@@ -95,26 +95,23 @@ function isMissing(song) {
   };
 }
 
-/** 在候选里挑「最像原唱录音室版」的那条 */
-function pickOriginal(song, candidates) {
+/** 一条候选跟目标歌的匹配度：歌名必须对得上，版本 / 翻唱扣分 */
+function matchScore(song, c) {
   const base = baseTitle(song.name);
-  const rawName = norm(song.name);
-  let best = null;
-  for (const c of candidates) {
-    if (!c || !c.artist) continue;
-    const cb = baseTitle(c.name);
-    const cn = norm(c.name);
-    let score = 0;
-    if (cb === base || cn === rawName) score += 100;
-    else if (cb && base && (cb.includes(base) || base.includes(cb))) score += 45;
-    else continue;
-    if (isVersionName(c.name)) score -= 55;
-    if (c.artist === song.artist) score += 6;
-    if (c.cover) score += 4;
-    if (c.album) score += 2;
-    if (!best || score > best.score) best = { c, score };
-  }
-  return best && best.score >= 40 ? best.c : null;
+  const cb = baseTitle(c.name);
+  const cn = norm(c.name);
+  let score = 0;
+  if (cn && cn === norm(song.name)) score += 100;
+  else if (base && cb && cb === base && base.length >= 2) score += 92;
+  // 只认「同名 / 去掉副标题后同名」；宽松的包含匹配会把不相干的歌也认成原唱
+  else return 0;
+  if (isVersionName(c.name)) score -= 55;
+  if (song.artist && c.artist && norm(c.artist) === norm(song.artist)) score += 8;
+  if (c.cover) score += 4;
+  if (c.album) score += 2;
+  // 时长差太多说明不是同一版
+  if (song.duration && c.duration && Math.abs(song.duration - c.duration) > 25) score -= 18;
+  return score;
 }
 
 function isVersionName(name) {
@@ -125,24 +122,59 @@ function isVersionName(name) {
   return VERSION_RE.test(s);
 }
 
-/** 单首歌：按歌名去网易云查原唱信息 */
+function withTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('lookup timeout')), ms)),
+  ]);
+}
+
+// 网易云搜索接口现在常回 50000005（风控），酷狗 / QQ / 咪咕三家最稳。
+// 三家一起查还能投票：同一首歌被多家共同标成同一个歌手，基本就是原唱。
+const LOOKUP_SOURCES = ['kugou', 'qq', 'migu'];
+
+/** 单首歌：按歌名去多个音源查原唱信息（歌手、专辑、封面） */
 async function lookup(song) {
-  const netease = sources.get('netease');
-  if (!netease || !song.name) return null;
-  let list = [];
-  try {
-    list = await netease.search(song.name, 8);
-  } catch {
-    return null;
+  if (!song.name) return null;
+  const settled = await Promise.allSettled(
+    LOOKUP_SOURCES.map(async (id) => {
+      const src = sources.get(id);
+      if (!src || typeof src.search !== 'function') return [];
+      return withTimeout(src.search(song.name, 8), 7000);
+    })
+  );
+
+  const votes = new Map();
+  for (const r of settled) {
+    if (r.status !== 'fulfilled') continue;
+    for (const c of r.value || []) {
+      if (!c || !c.artist) continue;
+      const score = matchScore(song, c);
+      if (score < 40) continue;
+      const key = String(c.artist);
+      const cur = votes.get(key) || { artist: key, votes: 0, best: null, bestScore: -1 };
+      cur.votes += 1;
+      if (score > cur.bestScore) {
+        cur.best = c;
+        cur.bestScore = score;
+      }
+      votes.set(key, cur);
+    }
   }
-  const hit = pickOriginal(song, list || []);
-  if (!hit) return null;
+  if (!votes.size) return null;
+
+  let winner = null;
+  for (const v of votes.values()) {
+    // 原唱优先：跨源票数 > 单条匹配度
+    const rank = v.votes * 100 + v.bestScore;
+    if (!winner || rank > winner.rank) winner = { ...v, rank };
+  }
+  const hit = winner.best || {};
   return {
-    artist: hit.artist || '',
+    artist: hit.artist || winner.artist || '',
     album: hit.album || '',
     cover: hit.cover || '',
-    extra: hit.extra || null,
-    from: 'netease',
+    from: hit.source || null,
   };
 }
 
@@ -167,6 +199,7 @@ function applyFields(song, fields) {
 
 const BUDGET_MS = 6500;
 const CONCURRENCY = 5;
+const NEG_TTL = 3 * 24 * 60 * 60 * 1000;
 
 /**
  * 补全一个歌单的原唱信息（就地修改 songs）。
@@ -184,7 +217,10 @@ async function repairPlaylist(key, songs) {
   const pending = [];
   for (const song of songs) {
     if (!song || !song.id) continue;
-    if (applyFields(song, fields[song.id])) continue;
+    const hit = fields[song.id];
+    // 查不到的记一笔，3 天内不再重复回查
+    if (hit && hit.miss && Date.now() - hit.miss < NEG_TTL) continue;
+    if (applyFields(song, hit)) continue;
     const miss = isMissing(song);
     if (miss.artist || miss.cover) pending.push(song);
   }
@@ -206,7 +242,11 @@ async function repairPlaylist(key, songs) {
     while (cursor < pending.length && Date.now() - started < BUDGET_MS) {
       const song = pending[cursor++];
       const found = await lookup(song);
-      if (!found) continue;
+      if (!found) {
+        fields[song.id] = { miss: Date.now() };
+        dirty = true;
+        continue;
+      }
       fields[song.id] = found;
       applyFields(song, found);
       dirty = true;
